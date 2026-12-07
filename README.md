@@ -15,7 +15,9 @@ the device.
   today brings the balance back to zero.
 - A session counts on the day it started, even if it runs past midnight.
 - Counting starts on the day you start tracking (your first session), so the
-  days before it don't count as missed.
+  days before it don't count as missed. In Kalendar they're greyed out, and
+  "Prati od ovog dana" moves the start to any day up to today, earlier or
+  later ("Poništi" puts it back).
 - Hours added before that day ask "Redovno ili jednokratno?". Regularly:
   tracking moves back to that day, and workdays without hours since then count
   as missed. A one-off: the hours are all overtime, and nothing else changes.

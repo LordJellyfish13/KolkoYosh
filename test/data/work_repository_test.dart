@@ -147,6 +147,37 @@ void main() {
       await repo.deleteSession(session.id!);
       expect(await repo.trackingStart(), sunday);
     });
+
+    group('set by the user', () {
+      test('can move it later, past the sessions before it', () async {
+        await addOn(friday);
+        await repo.setTrackingStart(atTime(sunday, 15, 30));
+        // Kept as a day, without the time.
+        expect(await repo.trackingStart(), sunday);
+      });
+
+      test('can move it earlier, with no session there', () async {
+        await addOn(sunday);
+        await repo.setTrackingStart(friday);
+        expect(await repo.trackingStart(), friday);
+      });
+
+      test('stays where the user put it after clocking in', () async {
+        await addOn(friday);
+        await repo.setTrackingStart(sunday);
+        await repo.clockIn(DateTime(2026, 12, 7, 9));
+        expect(await repo.trackingStart(), sunday);
+      });
+
+      test('null forgets it, and the next clock-in starts it again', () async {
+        await addOn(friday);
+        await repo.setTrackingStart(null);
+        expect(await repo.trackingStart(), isNull);
+
+        await repo.clockIn(DateTime(2026, 12, 7, 9));
+        expect(await repo.trackingStart(), DateTime(2026, 12, 7));
+      });
+    });
   });
 
   group('fixing sessions', () {

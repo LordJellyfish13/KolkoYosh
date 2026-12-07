@@ -35,14 +35,14 @@ Each layer only depends on the ones below it. `domain/` doesn't know about scree
 | [database.dart](../lib/data/database.dart) | Defines the 4 database tables: work sessions (with an optional note), day overrides (holiday etc.), monthly quotas and settings (single values like the day you started tracking). Also the **migration**: how an older database is brought up to date (see "Changing the database" below). |
 | [database.g.dart](../lib/data/database.g.dart) | **Generated, don't edit.** The `.g.` means a tool wrote it: drift reads `database.dart` and produces this code for you. Rebuild it with `dart run build_runner build` after changing tables. |
 | [database.steps.dart](../lib/data/database.steps.dart) | **Generated, don't edit.** Each old schema version, so every migration step sees the tables as they were then. Written by `make-migrations`. |
-| [work_repository.dart](../lib/data/work_repository.dart) | The **only** way the UI talks to the database: `clockIn()`, `clockOut()`, `addSession()`, `updateSession()`, `setQuota()`, `trackingStart()`, and the `watch...()` streams that update the screen whenever data changes. |
+| [work_repository.dart](../lib/data/work_repository.dart) | The **only** way the UI talks to the database: `clockIn()`, `clockOut()`, `addSession()`, `updateSession()`, `setQuota()`, `trackingStart()`, `setTrackingStart()`, and the `watch...()` streams that update the screen whenever data changes. |
 
 ### `lib/ui/`: screens
 
 | File | What it's for |
 |---|---|
 | [home_screen.dart](../lib/ui/home_screen.dart) | The first screen: the animation, then two cards (the month: the overtime balance, and the hours worked against the quota; today: hours, "Kolko još" and "Dodaj prekovremene" after clocking out), the forgotten-clock-out warning, and the Dolazak/Odlazak button fixed at the bottom. Each part is its own small widget (`_BalanceCard`, `_TodayCard`…) at the end of the file. |
-| [calendar_screen.dart](../lib/ui/calendar_screen.dart) | "Kalendar": a month grid with each day's kind and hours. Below it, the selected day: its sessions (tap to fix), "Dodaj zapis", and chips to mark it. Holding a day opens its hours; holding and dragging, or "Označi više dana", selects several days to mark at once. |
+| [calendar_screen.dart](../lib/ui/calendar_screen.dart) | "Kalendar": a month grid with each day's kind and hours. Below it, the selected day: its sessions (tap to fix), "Dodaj zapis", chips to mark it, and "Prati od ovog dana" to move the tracking start (the days before it are greyed out). Holding a day opens its hours; holding and dragging, or "Označi više dana", selects several days to mark at once. |
 | [session_dialog.dart](../lib/ui/session_dialog.dart) | The popup for a session: fixing or deleting one, or adding one by hand (start and end on a clock). Adding hours before the day you started tracking asks "Redovno ili jednokratno?". |
 | [quota_dialog.dart](../lib/ui/quota_dialog.dart) | The popup for setting the monthly quota: all the hours for the month, with the month's regular hours (like 176h) as a guide. |
 | [quota_bar.dart](../lib/ui/quota_bar.dart) | The home screen's quota bar: fills with the hours worked this month, teal up to a flag at the quota (written next to it), red past it, all red where the monitor catches fire (`fireMargin` in `scene_script.dart`). |

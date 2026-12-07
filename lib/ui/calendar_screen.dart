@@ -189,6 +189,31 @@ class _CalendarScreenState extends State<CalendarScreen> {
       if (session.day == day) session,
   ];
 
+  /// Starts tracking on [day], with "Poništi" to put the start back where it
+  /// was.
+  Future<void> _trackFrom(DateTime day) async {
+    final before = _trackingStart;
+    // Taken before the await: the screen may be gone after it.
+    final messenger = ScaffoldMessenger.of(context);
+    await widget.repository.setTrackingStart(day);
+    messenger
+      // A second tap shouldn't wait behind the first one's message.
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Praćenje od ${formatDayMonth(day)}'),
+          action: SnackBarAction(
+            label: 'Poništi',
+            onPressed: () => widget.repository.setTrackingStart(before),
+          ),
+          // With an action, a snack bar stays until tapped unless told not
+          // to; an undo nobody needs shouldn't sit there.
+          persist: false,
+          duration: const Duration(seconds: 6),
+        ),
+      );
+  }
+
   /// Leaves the period, back to one selected day: the one tapped last, which
   /// is always in the shown month.
   void _endPeriod() => setState(() {
@@ -227,6 +252,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final thisMonth = YearMonth.of(now);
     final sessions = _sessions;
     final rules = _calculator.rules;
+    final today = dateOnly(now);
+    // Before the first session, only today counts, as on the home screen.
+    final countsFrom = _trackingStart ?? today;
 
     return Scaffold(
       appBar: AppBar(
@@ -258,9 +286,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         now: now,
                         sessions: sessions,
                         overrides: _dayKinds,
-                        // Before the first session, only today counts, as
-                        // on the home screen.
-                        expectedFrom: _trackingStart ?? now,
+                        expectedFrom: countsFrom,
                       ),
                 onPrevious: () => setState(() => _showMonth(_month.previous)),
                 onNext: () => setState(() => _showMonth(_month.next)),
@@ -268,7 +294,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
               const _WeekdayRow(),
               _MonthGrid(
                 month: _month,
-                today: dateOnly(now),
+                today: today,
+                countsFrom: countsFrom,
                 selected: _periodEnd == null ? (_selected, _selected) : _period,
                 worked: _calculator.workedPerDay(sessions ?? const [], now),
                 kindOf: (day) => rules.kindOf(day, _dayKinds),
@@ -287,6 +314,18 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   onMark: _mark,
                   onUnmark: _unmark,
                   onMarkSeveral: _startPeriod,
+                  tracking: switch (_selected) {
+                    final day when day.isBefore(countsFrom) =>
+                      'Prije praćenja: sati su prekovremeni.',
+                    final day when day == _trackingStart =>
+                      'Ovdje počinje praćenje.',
+                    _ => null,
+                  },
+                  // Not on the start itself, nor on a day still to come.
+                  onTrackFrom:
+                      _selected == _trackingStart || _selected.isAfter(today)
+                      ? null
+                      : () => _trackFrom(_selected),
                   sessions: sessions == null ? null : _sessionsOn(_selected),
                   now: now,
                   onTap: (session) => showEditSessionDialog(
@@ -411,6 +450,7 @@ class _MonthGrid extends StatelessWidget {
   const _MonthGrid({
     required this.month,
     required this.today,
+    required this.countsFrom,
     required this.selected,
     required this.worked,
     required this.kindOf,
@@ -422,6 +462,9 @@ class _MonthGrid extends StatelessWidget {
 
   final YearMonth month;
   final DateTime today;
+
+  /// The first day that expects hours; the days before it are greyed out.
+  final DateTime countsFrom;
 
   /// The first and last selected day: the same day when only one is.
   final (DateTime, DateTime) selected;
@@ -502,6 +545,7 @@ class _MonthGrid extends StatelessWidget {
                   kind: kindOf(day),
                   worked: worked[day],
                   isToday: day == today,
+                  isBeforeTracking: day.isBefore(countsFrom),
                   isSelected: day == first || day == last,
                   isInPeriod: day.isAfter(first) && day.isBefore(last),
                   onTap: () => onTap(day),
@@ -521,6 +565,7 @@ class _DayCell extends StatelessWidget {
     required this.kind,
     required this.worked,
     required this.isToday,
+    required this.isBeforeTracking,
     required this.isSelected,
     required this.isInPeriod,
     required this.onTap,
@@ -530,6 +575,10 @@ class _DayCell extends StatelessWidget {
   final DayKind kind;
   final Duration? worked;
   final bool isToday;
+
+  /// Before the tracking start: the day expects no hours, so its number is
+  /// greyed out. Its hours still count, as overtime, so they aren't.
+  final bool isBeforeTracking;
 
   /// The selected day, or the first or last day of a selected period.
   final bool isSelected;
@@ -575,7 +624,12 @@ class _DayCell extends StatelessWidget {
                   Text(
                     '${day.day}',
                     style: text.bodyLarge?.copyWith(
-                      color: foreground,
+                      // 38% is Material's opacity for something that's
+                      // there but doesn't apply. A selected day keeps its
+                      // full colour, to stand out on its background.
+                      color: isBeforeTracking && !isSelected && !isInPeriod
+                          ? foreground.withValues(alpha: 0.38)
+                          : foreground,
                       fontWeight: isToday ? FontWeight.bold : null,
                     ),
                   ),
@@ -659,6 +713,8 @@ class _DayPanel extends StatelessWidget {
     required this.onMark,
     required this.onUnmark,
     required this.onMarkSeveral,
+    required this.tracking,
+    required this.onTrackFrom,
     required this.sessions,
     required this.now,
     required this.onTap,
@@ -678,6 +734,13 @@ class _DayPanel extends StatelessWidget {
 
   /// Starts choosing several days, beginning with this one.
   final VoidCallback onMarkSeveral;
+
+  /// How the day stands with the tracking start: before it, or on it; null
+  /// for the days after it.
+  final String? tracking;
+
+  /// Starts tracking on this day; null hides the button.
+  final VoidCallback? onTrackFrom;
 
   /// The day's sessions, oldest first; null while loading.
   final List<WorkSession>? sessions;
@@ -736,19 +799,36 @@ class _DayPanel extends StatelessWidget {
             ],
           ),
         ),
+        if (tracking case final tracking?)
+          Padding(
+            padding: const .symmetric(horizontal: 16),
+            child: Text(
+              tracking,
+              style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ),
         Padding(
           padding: const .fromLTRB(16, 8, 16, 0),
           child: _DayKindPicker(selected: kind, onSelected: onMark),
         ),
         Padding(
           padding: const .symmetric(horizontal: 8),
-          child: Align(
-            alignment: .centerLeft,
-            child: TextButton.icon(
-              onPressed: onMarkSeveral,
-              icon: const Icon(Icons.date_range),
-              label: const Text('Označi više dana'),
-            ),
+          // A Wrap puts the second button under the first when they don't
+          // fit side by side.
+          child: Wrap(
+            children: [
+              TextButton.icon(
+                onPressed: onMarkSeveral,
+                icon: const Icon(Icons.date_range),
+                label: const Text('Označi više dana'),
+              ),
+              if (onTrackFrom != null)
+                TextButton.icon(
+                  onPressed: onTrackFrom,
+                  icon: const Icon(Icons.start),
+                  label: const Text('Prati od ovog dana'),
+                ),
+            ],
           ),
         ),
         Padding(

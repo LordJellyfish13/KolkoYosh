@@ -112,7 +112,7 @@ Done in `calendar_screen.dart` (`_PeriodPanel`; the grid works out which day is 
 - [ ] Try it on the phone: mark Christmas week, check the balance
 - [x] Update README ("How the balance works") and `PROJECT_GUIDE.md`
 - [x] Fix: cancelling (or saving) the quota dialog threw "TextEditingController was used after being disposed". The dialog now owns its controller (`quota_dialog.dart`), says so when the input isn't a number, and shows "12,5" instead of "12.5".
-- [ ] Commit
+- [x] Commit
 
 ---
 
@@ -169,15 +169,51 @@ Done in `database.dart` (`note`, `from2To3`), `work_repository.dart` (notes are 
 - [x] The phone's database: already at version 3, migrations went through
 - [x] Fix: hours added afterwards didn't count toward the quota (39,5h of a 40h quota still said "behind"). The quota now counts every hour worked in the month, and the overtime balance shows apart from it.
 - [x] Fix: working past midnight dropped the month by 8h and raised what was left to the quota. A new day now expects its hours from 06:00 (`WorkRules.newDayAt`).
-- [ ] Try "Dodaj prekovremene" and the new quota on the phone (set it again: 40h now means 40 hours in total), then commit
+- [x] Try "Dodaj prekovremene" and the new quota on the phone (set it again: 40h now means 40 hours in total), then commit
+
+---
+
+## Milestone 3: Ready for your friend
+
+**Why:** everything between now and your friend using the app every day: fix what's known to be wrong, make the data safe to move, and install a real release build.
+
+### 3.1 Show and change the tracking start
+- [x] Repository: `setTrackingStart(day)`, which can move it either way (the automatic start only ever moves back); null forgets it.
+- [x] Kalendar: days before the start are greyed out; tapping one says "Prije praćenja: sati su prekovremeni.", and the start itself says "Ovdje počinje praćenje."
+- [x] "Prati od ovog dana" in the day panel, for any day up to today, with "Poništi" in case it was a mistake
+- [x] Tests
+- [ ] Your phone: move it from 2. 11. to the day you really started
+
+Done in `work_repository.dart` (`setTrackingStart`) and `calendar_screen.dart` (`_trackFrom`, `isBeforeTracking`). A snack bar with an action stays until tapped unless `persist: false`; this one goes after 6 seconds.
+
+*You'll learn:* letting the user override an automatic value, undo by remembering the old value (`SnackBarAction`), greying out with opacity, and why a widget test must scroll to a button before tapping it (and back up to read the balance).
+
+### 3.2 Backup and restore
+**Why before the release build:** the phone has a debug build, and Android refuses to install an app signed with a different key over it. Moving to the release build (3.4) means uninstalling, which deletes the data; a backup carries it across. Later it moves the data to a new phone.
+- [ ] Export everything (sessions with notes, day kinds, quotas, settings) to one JSON file with a format version, shared through the phone's share sheet (Drive, e-mail, a chat to yourself)
+- [ ] Import: pick the file, show what's in it ("143 zapisa, 12 označenih dana"), and replace everything after a confirmation
+- [ ] CSV export of the sessions for Excel / Google Sheets (date, start, end, hours, note)
+- [ ] Tests: export then import gives the same data; a broken file, or one from a newer version, is refused with a message and changes nothing
+
+*You'll learn:* JSON encoding and decoding, versioning a file format, all-or-nothing imports with a transaction, and the `share_plus` and `file_picker` packages.
+
+### 3.3 Pixel-art app icon
+- [ ] Draw it with the sprite generator in `tool/` (the guy at the punch clock), as an Android adaptive icon (a foreground and a background layer) and for iOS
+- [ ] Check it on the phone's home screen, round and squircle masks included
+
+*You'll learn:* Android's mipmap folders and adaptive icons, and `flutter_launcher_icons`.
+
+### 3.4 Release build on your friend's phone
+- [ ] Create a signing key (keystore). `key.properties` and the key stay out of git, with a copy somewhere safe: without that key, no update can ever be installed over the app
+- [ ] `flutter build apk --release`, then install it over USB (`adb install`) or send the file
+- [ ] Your phone: backup → uninstall the debug build → install the release build → restore
+- [ ] Your friend's phone: install it, set the quota, show them around
+
+*You'll learn:* app signing, debug vs. release builds (release is faster and much smaller), and the signing setup in `android/app/build.gradle.kts`.
 
 ---
 
 ## Later (not ordered yet)
-
-### Backup and export
-- [ ] CSV export (Excel / Google Sheets), shared through the phone's share sheet
-- [ ] JSON backup and restore (moving to a new phone)
 
 ### Settings
 - [ ] Daily target (8h or other)
@@ -185,12 +221,9 @@ Done in `database.dart` (`note`, `from2To3`), `work_repository.dart` (notes are 
 - [ ] Balance carries over between months: on/off (see open questions)
 - [ ] Public holidays: on/off
 - [ ] Work profile: regular hours (a 9–5 job, the default) or freelancer (nothing expected, every hour counts)
-- [ ] Show and change the tracking start ("Praćenje od 6. 12.")
 
-### Getting it to your friend
-- [ ] Pixel-art app icon (it's still the Flutter logo)
-- [ ] Signed release APK (`flutter build apk --release`)
-- [ ] Maybe the Play Store later
+### Sharing it further
+- [ ] Maybe the Play Store
 
 ### Fun extras
 - [ ] Notification "Gotov si za danas!" when Kolko još reaches zero
@@ -234,4 +267,6 @@ Done in `database.dart` (`note`, `from2To3`), `work_repository.dart` (notes are 
 | 2026-12-08 | The quota is all hours worked in the month, not overtime | Hours added afterwards never reached it, and the user thinks of the month as "how many hours". Hours worked only go up, so the bar never moves back; the overtime balance stays, above the bar. |
 | 2026-12-08 | A new day expects its hours from 06:00, not midnight | Working past midnight dropped the balance by 8h at 00:00. Before 06:00 it's still the night of the day before. |
 | 2026-12-08 | The monitor catches fire an eighth past the quota (at least 5h) | Half the quota fit 20h of overtime, not 180h of work: that would be 90h over. |
+| 2026-12-08 | Milestone 3 is "ready for your friend": tracking start, backup, icon, release build | The backup comes before the release build, because switching from the debug build means uninstalling, which deletes the data. |
+| 2026-12-08 | The tracking start is changed from the day panel, not a date picker | Kalendar already is a date picker: select a day, then act on it, like marking a day. "Poništi" makes a wrong tap harmless. |
 | 2026-12-08 | The quota is written by the flag | It keeps the line under the bar short enough for one line on a phone: "Odrađeno 51h 00m · još 129h 00m". |

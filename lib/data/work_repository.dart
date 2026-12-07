@@ -214,19 +214,32 @@ class WorkRepository {
   Future<DateTime?> trackingStart() =>
       _trackingStartQuery().getSingleOrNull().then(_toTrackingStart);
 
+  /// Sets the day tracking starts on, earlier or later than before: for the
+  /// user to fix it in Kalendar. Null forgets it, so the next clock-in starts
+  /// tracking again.
+  Future<void> setTrackingStart(DateTime? day) async {
+    if (day == null) {
+      await (_db.delete(
+        _db.settings,
+      )..where((s) => s.key.equals(trackingStartKey))).go();
+      return;
+    }
+    await _db
+        .into(_db.settings)
+        .insertOnConflictUpdate(
+          SettingsCompanion.insert(key: trackingStartKey, value: dayKey(day)),
+        );
+  }
+
   /// Starts tracking on [at]'s day if nothing is tracked yet; with
-  /// [moveBack], also if that day comes before the current start. It never
-  /// moves later, so days already tracked stay tracked.
+  /// [moveBack], also if that day comes before the current start. Unlike
+  /// [setTrackingStart], it never moves later, so days already tracked stay
+  /// tracked.
   Future<void> _startTracking(DateTime at, {bool moveBack = false}) async {
     final current = await trackingStart();
     final moves =
         current == null || (moveBack && dateOnly(at).isBefore(current));
-    if (!moves) return;
-    await _db
-        .into(_db.settings)
-        .insertOnConflictUpdate(
-          SettingsCompanion.insert(key: trackingStartKey, value: dayKey(at)),
-        );
+    if (moves) await setTrackingStart(at);
   }
 
   SimpleSelectStatement<$SettingsTable, SettingRow> _trackingStartQuery() =>

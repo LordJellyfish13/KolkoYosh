@@ -66,6 +66,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Scrolls [finder] into view and taps it, as a user would: a tap on
+  /// something below the screen's edge would miss.
+  Future<void> tapInView(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.pump();
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
   /// The days marked in the database. Widget tests run on fake time that
   /// only moves when the test pumps, so reading a database stream directly
   /// would wait forever; runAsync runs it on real time instead.
@@ -233,14 +242,6 @@ void main() {
   });
 
   group('marking several days', () {
-    /// Scrolls [finder] into view and taps it, as a user would.
-    Future<void> tapInView(WidgetTester tester, Finder finder) async {
-      await tester.ensureVisible(finder);
-      await tester.pump();
-      await tester.tap(finder);
-      await tester.pumpAndSettle();
-    }
-
     Future<void> tapDay(WidgetTester tester, int day) =>
         tapInView(tester, find.text('$day'));
 
@@ -325,6 +326,65 @@ void main() {
       await tapInView(tester, find.text('Vrati na zadano'));
       expect(find.text('Razdoblje je vraćeno na zadano.'), findsOneWidget);
       expect(await marked(tester), {dec(28): DayKind.vacation});
+    });
+  });
+
+  group('the tracking start', () {
+    final trackFrom = find.text('Prati od ovog dana');
+
+    /// Scrolls back up to the month's balance. Scrolled just out of view,
+    /// it's still built, but finders skip what isn't on screen.
+    Future<void> backToTop(WidgetTester tester) async {
+      await tester.ensureVisible(
+        find.text('Prosinac 2026.', skipOffstage: false),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    /// How opaque day [day]'s number is in the grid, from 0 to 1.
+    double opacityOf(WidgetTester tester, int day) =>
+        tester.widget<Text>(find.text('$day')).style!.color!.a;
+
+    testWidgets('days before it are greyed out and say so', (tester) async {
+      await work(dec(6, 10), dec(6, 19)); // Tracking starts on Sunday.
+      await openCalendar(tester);
+
+      expect(opacityOf(tester, 4), closeTo(0.38, 0.01));
+      expect(opacityOf(tester, 8), 1);
+
+      await selectDay(tester, 4);
+      expect(find.text('Prije praćenja: sati su prekovremeni.'), findsOne);
+      expect(trackFrom, findsOne);
+
+      await selectDay(tester, 6);
+      expect(find.text('Ovdje počinje praćenje.'), findsOne);
+      expect(trackFrom, findsNothing); // It already does.
+
+      await selectDay(tester, 8);
+      expect(trackFrom, findsNothing); // A day still to come.
+    });
+
+    testWidgets('moving it later stops the days before it counting, and '
+        'Poništi puts it back', (tester) async {
+      // Like the real phone: stuck on 2 November from a deleted session,
+      // while the work started on Sunday 6 December.
+      await repo.setTrackingStart(DateTime(2026, 11, 2));
+      await work(dec(6, 10), dec(6, 19));
+      await openCalendar(tester);
+      // 9h, minus 8h for each of Tuesday 1 to Monday 7 but the weekend.
+      expect(find.text('Stanje: -31h\u00A000m'), findsOne);
+
+      await selectDay(tester, 6);
+      await tapInView(tester, trackFrom);
+      expect(find.text('Praćenje od 6.\u00A012.'), findsOne);
+      expect(find.text('Ovdje počinje praćenje.'), findsOne);
+      await backToTop(tester);
+      expect(find.text('Stanje: +1h\u00A000m'), findsOne);
+
+      await tester.tap(find.text('Poništi'));
+      await tester.pumpAndSettle();
+      expect(find.text('Stanje: -31h\u00A000m'), findsOne);
+      expect(await tester.runAsync(repo.trackingStart), DateTime(2026, 11, 2));
     });
   });
 
