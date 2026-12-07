@@ -28,3 +28,18 @@ String todayHeadline({
         ? 'Slobodan dan – odmori se!'
         : 'Vikend je – odmori se!',
 };
+
+/// A short name for the kind of day [day] is, like 'Božić', 'Vikend' or
+/// 'Godišnji odmor'.
+String dayLabel(
+  DateTime day,
+  Map<DateTime, DayKind> overrides, {
+  WorkRules rules = const WorkRules(),
+}) => switch (rules.kindOf(day, overrides)) {
+  DayKind.workday => 'Radni dan',
+  DayKind.holiday => rules.holidayOn(day) ?? 'Praznik',
+  DayKind.vacation => 'Godišnji odmor',
+  DayKind.sickLeave => 'Bolovanje',
+  DayKind.dayOff =>
+    rules.workdays.contains(day.weekday) ? 'Slobodan dan' : 'Vikend',
+};

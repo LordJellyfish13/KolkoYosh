@@ -84,4 +84,31 @@ void main() {
       'Kolko još: 5h 00m',
     );
   });
+
+  group('dayLabel', () {
+    String label(DateTime day, [Map<DateTime, DayKind> overrides = const {}]) =>
+        dayLabel(day, overrides);
+
+    test('names each kind of day', () {
+      expect(label(thursday), 'Radni dan');
+      expect(label(christmas), 'Božić');
+      expect(label(sunday), 'Vikend');
+      expect(
+        label(thursday, {DateTime(2026, 12, 24): DayKind.vacation}),
+        'Godišnji odmor',
+      );
+      expect(
+        label(thursday, {DateTime(2026, 12, 24): DayKind.sickLeave}),
+        'Bolovanje',
+      );
+      expect(
+        label(thursday, {DateTime(2026, 12, 24): DayKind.dayOff}),
+        'Slobodan dan',
+      );
+      expect(
+        label(thursday, {DateTime(2026, 12, 24): DayKind.holiday}),
+        'Praznik',
+      );
+    });
+  });
 }

@@ -112,6 +112,43 @@ class BalanceCalculator {
     );
   }
 
+  /// [month]'s balance as it stands at [now]: how a past month ended, the
+  /// same number the home screen shows for the current month, or null for a
+  /// month that hasn't started yet.
+  ///
+  /// Like the home screen, it counts from [firstClockIn] if that came later
+  /// than the month's start.
+  Duration? monthBalance({
+    required YearMonth month,
+    required DateTime now,
+    required DateTime? firstClockIn,
+    required Iterable<WorkSession> sessions,
+    Map<DateTime, DayKind> overrides = const {},
+  }) {
+    if (now.isBefore(month.firstDay)) return null;
+    final from = countingStart(
+      periodStart: month.firstDay,
+      firstClockIn: firstClockIn,
+      now: now,
+    );
+    final end = month.next.firstDay;
+    if (now.isBefore(end)) {
+      return snapshot(
+        periodStart: from,
+        now: now,
+        sessions: sessions,
+        overrides: overrides,
+      ).balance;
+    }
+    return balanceBetween(
+      from: from,
+      until: end,
+      sessions: sessions,
+      now: now,
+      overrides: overrides,
+    );
+  }
+
   Duration _balance(
     DateTime from,
     DateTime until,

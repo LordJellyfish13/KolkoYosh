@@ -2,6 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kolko_yosh/ui/format.dart';
 
 void main() {
+  test('formatHoursShort', () {
+    expect(formatHoursShort(const Duration(hours: 8)), '8h');
+    expect(formatHoursShort(const Duration(hours: 7, minutes: 30)), '7h30');
+    expect(formatHoursShort(const Duration(hours: 10, minutes: 5)), '10h05');
+  });
+
   test('formatDuration', () {
     expect(formatDuration(const Duration(hours: 7, minutes: 5)), '7h\u00A005m');
     expect(

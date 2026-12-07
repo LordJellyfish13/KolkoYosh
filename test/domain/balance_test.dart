@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kolko_yosh/domain/balance.dart';
+import 'package:kolko_yosh/domain/dates.dart';
 import 'package:kolko_yosh/domain/work_rules.dart';
 import 'package:kolko_yosh/domain/work_session.dart';
 
@@ -194,5 +195,63 @@ void main() {
       sessions: [worked(dec(7, 8), dec(7, 16))],
     );
     expect(s.balanceBeforeToday, const Duration(hours: 2));
+  });
+
+  group('monthBalance', () {
+    const november = YearMonth(2026, 11);
+    const december = YearMonth(2026, 12);
+    // Thu 26 Nov: 8h. Fri 27 Nov: 10h. Mon 30 Nov: nothing.
+    final lateNovember = [
+      worked(DateTime(2026, 11, 26, 8), DateTime(2026, 11, 26, 16)),
+      worked(DateTime(2026, 11, 27, 8), DateTime(2026, 11, 27, 18)),
+    ];
+
+    test('a past month: how it ended, counting every day', () {
+      final balance = calculator.monthBalance(
+        month: november,
+        now: dec(7, 10),
+        firstClockIn: DateTime(2026, 11, 26, 8),
+        sessions: lateNovember,
+      );
+      // 0 on Thursday, +2h on Friday, -8h for the missed Monday.
+      expect(balance, const Duration(hours: -6));
+    });
+
+    test('the current month: the same number as the home screen', () {
+      final sessions = [worked(dec(7, 8), dec(7, 20))];
+      final balance = calculator.monthBalance(
+        month: december,
+        now: dec(8, 7),
+        firstClockIn: dec(7, 8),
+        sessions: sessions,
+      );
+      final home = calculator.snapshot(
+        periodStart: monday,
+        now: dec(8, 7),
+        sessions: sessions,
+      );
+      expect(balance, const Duration(hours: 4));
+      expect(balance, home.balance);
+    });
+
+    test('a month before the first clock-in is zero', () {
+      final balance = calculator.monthBalance(
+        month: november,
+        now: dec(8, 7),
+        firstClockIn: dec(7, 8),
+        sessions: const [],
+      );
+      expect(balance, Duration.zero);
+    });
+
+    test('a month that has not started has no balance yet', () {
+      final balance = calculator.monthBalance(
+        month: december.next,
+        now: dec(8, 7),
+        firstClockIn: dec(7, 8),
+        sessions: const [],
+      );
+      expect(balance, isNull);
+    });
   });
 }

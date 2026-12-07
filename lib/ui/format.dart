@@ -15,6 +15,15 @@ String formatDuration(Duration d, {bool signed = false}) {
   return totalMinutes > 0 ? '+$text' : '-$text';
 }
 
+/// A duration for tight spaces such as a calendar cell, like '8h' or '7h30'.
+String formatHoursShort(Duration d) {
+  final minutes = d.inMinutes;
+  final rest = minutes % 60;
+  return rest == 0
+      ? '${minutes ~/ 60}h'
+      : '${minutes ~/ 60}h${rest.toString().padLeft(2, '0')}';
+}
+
 /// Parses hours typed by the user, accepting a decimal comma ('12,5') as well
 /// as a point. Returns null if [input] isn't a number of zero or more.
 Duration? parseHours(String input) {

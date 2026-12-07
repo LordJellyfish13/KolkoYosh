@@ -54,4 +54,29 @@ void main() {
       );
     });
   });
+
+  group('YearMonth', () {
+    const december = YearMonth(2026, 12);
+
+    test('next and previous step across the year boundary', () {
+      expect(december.next, const YearMonth(2027, 1));
+      expect(const YearMonth(2027, 1).previous, december);
+    });
+
+    test('next and previous within a year', () {
+      expect(december.previous, const YearMonth(2026, 11));
+      expect(const YearMonth(2026, 1).next, const YearMonth(2026, 2));
+    });
+
+    test('fromIndex reverses index', () {
+      for (var month = 1; month <= 12; month++) {
+        final m = YearMonth(2026, month);
+        expect(YearMonth.fromIndex(m.index), m);
+      }
+    });
+
+    test("next month's first day ends this month", () {
+      expect(december.next.firstDay, DateTime(2027, 1, 1));
+    });
+  });
 }

@@ -26,6 +26,7 @@ Each layer only depends on the ones below it. `domain/` doesn't know about scree
 | [work_rules.dart](../lib/domain/work_rules.dart) | How much you're expected to work each day: 8h Mon–Fri, 0h on weekends. Also handles days off (holiday, vacation, sick leave). |
 | [balance.dart](../lib/domain/balance.dart) | **The core of the app.** Takes all the sessions and calculates your +/− for the month and how much is left today. |
 | [dates.dart](../lib/domain/dates.dart) | Date helpers such as "next day", "this month" and "days between", written to stay correct across daylight saving changes. |
+| [holidays.dart](../lib/domain/holidays.dart) | Croatian public holidays, including the ones that move with Easter. |
 
 ### `lib/data/`: storage
 
@@ -40,9 +41,10 @@ Each layer only depends on the ones below it. `domain/` doesn't know about scree
 | File | What it's for |
 |---|---|
 | [home_screen.dart](../lib/ui/home_screen.dart) | The first screen: animation, balance, "Kolko još", quota, the Dolazak/Odlazak button and the forgotten-clock-out warning. |
-| [history_screen.dart](../lib/ui/history_screen.dart) | "Evidencija": this month's sessions, grouped by day. |
+| [calendar_screen.dart](../lib/ui/calendar_screen.dart) | "Kalendar": a month grid with each day's kind and hours, and the selected day's sessions (tap to fix). |
 | [edit_session_dialog.dart](../lib/ui/edit_session_dialog.dart) | The popup for fixing or deleting a session. |
 | [format.dart](../lib/ui/format.dart) | Turns numbers into text: `7h 05m`, `+4h 00m`, `08:00 – 16:30 (+1)`. It also reads what you type for the quota. |
+| [day_text.dart](../lib/ui/day_text.dart) | Words for days: the home screen's line about today ("Kolko još", "Danas je Božić") and day names like "Vikend". |
 
 ### `lib/ui/scene/`: the pixel-art animation
 
@@ -68,7 +70,7 @@ Each layer only depends on the ones below it. `domain/` doesn't know about scree
 It mirrors the `lib/` structure: `test/domain/balance_test.dart` tests `lib/domain/balance.dart`, and so on.
 
 - **Unit tests** call code directly. The repository tests use a real SQLite database kept in memory.
-- **Widget tests** (e.g. `test/ui/history_screen_test.dart`) build a screen and tap through it like a user.
+- **Widget tests** (e.g. `test/ui/calendar_screen_test.dart`) build a screen and tap through it like a user.
 
 ## Config and platform files
 

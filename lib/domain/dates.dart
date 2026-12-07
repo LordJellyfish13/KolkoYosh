@@ -37,11 +37,21 @@ final class YearMonth implements Comparable<YearMonth> {
 
   YearMonth.of(DateTime t) : this(t.year, t.month);
 
+  /// The month [index] months after the start of year 0: the reverse of
+  /// [index].
+  YearMonth.fromIndex(int index) : this(index ~/ 12, index % 12 + 1);
+
   final int year;
   final int month;
 
   /// Months since year 0, so months can be compared and ordered as integers.
   int get index => year * 12 + (month - 1);
+
+  /// The month after this one: December 2026 is followed by January 2027.
+  YearMonth get next => YearMonth.fromIndex(index + 1);
+
+  /// The month before this one.
+  YearMonth get previous => YearMonth.fromIndex(index - 1);
 
   /// Midnight on the first day of this month.
   DateTime get firstDay => DateTime(year, month);

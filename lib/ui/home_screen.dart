@@ -7,10 +7,10 @@ import '../domain/balance.dart';
 import '../domain/dates.dart';
 import '../domain/work_rules.dart';
 import '../domain/work_session.dart';
+import 'calendar_screen.dart';
 import 'day_text.dart';
 import 'edit_session_dialog.dart';
 import 'format.dart';
-import 'history_screen.dart';
 import 'scene/office_scene.dart';
 import 'scene/scene_script.dart';
 
@@ -152,12 +152,12 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text('KolkoYosh'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.history),
-            tooltip: 'Evidencija',
+            icon: const Icon(Icons.calendar_month),
+            tooltip: 'Kalendar',
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute<void>(
-                builder: (_) => HistoryScreen(repository: widget.repository),
+                builder: (_) => CalendarScreen(repository: widget.repository),
               ),
             ),
           ),

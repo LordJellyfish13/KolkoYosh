@@ -70,21 +70,24 @@ Done in `lib/ui/day_text.dart` (`todayHeadline`), tested in `test/ui/day_text_te
 *You'll learn:* switch expressions, and how Dart checks that every `DayKind` is handled; keeping decisions out of widgets so they're easy to test.
 
 ### 1.3 Repository: months and ranges
-- [ ] `watchSessionsBetween(from, until)` and `watchDayKindsBetween(from, until)`, so any month can be shown, not just the current one
-- [ ] `setDayKinds(days, kind)`: mark many days at once in one transaction (a vacation week)
-- [ ] Tests
+- [x] `watchSessionsBetween(from, until)` and `watchDayKindsBetween(from, until)`, so any month can be shown, not just the current one
+- [x] `setDayKinds(days, kind)`: mark many days at once in one transaction (a vacation week)
+- [x] Tests
+- [x] `YearMonth.next` / `previous` (for the Kalendar's ‹ › arrows)
 
 *You'll learn:* range queries in drift, and why several writes belong in one transaction.
 
 ### 1.4 Kalendar screen (replaces Evidencija)
-- [ ] Month grid, Monday first, with ‹ › arrows to change month
-- [ ] Each day coloured by kind (holiday, vacation, sick, weekend) with the hours worked in small text; today outlined
-- [ ] Month header: month name and the month's balance
-- [ ] Tap a day to select it. Below the grid, show that day's sessions (moved over from Evidencija, editing still works).
-- [ ] The app bar button opens Kalendar instead of Evidencija.
-- [ ] Widget tests (adapted from `history_screen_test.dart`)
+- [x] Month grid, Monday first, with ‹ › arrows to change month
+- [x] Each day coloured by kind (holiday, vacation, sick, weekend) with the hours worked in small text; today outlined
+- [x] Month header: month name and the month's balance
+- [x] Tap a day to select it. Below the grid, show that day's sessions (moved over from Evidencija, editing still works).
+- [x] The app bar button opens Kalendar instead of Evidencija.
+- [x] Widget tests (adapted from `history_screen_test.dart`)
 
-*You'll learn:* `GridView`, building a calendar layout, keeping a selection in state, reusing widgets.
+Done in `lib/ui/calendar_screen.dart`; the month's balance is `BalanceCalculator.monthBalance`. Evidencija (`history_screen.dart`) is gone.
+
+*You'll learn:* `GridView`, building a calendar layout, keeping a selection in state, reusing widgets. Also: passing a clock so tests don't depend on today's date, and giving widget tests a phone-sized screen.
 
 ### 1.5 Mark a day
 - [ ] In the selected day's panel, choose: Radni dan · Praznik · Godišnji · Bolovanje · Slobodan dan

@@ -14,10 +14,24 @@ class WorkRepository {
   // Work sessions
 
   /// Sessions that started at or after [from], oldest first.
-  Stream<List<WorkSession>> watchSessionsSince(DateTime from) {
+  Stream<List<WorkSession>> watchSessionsSince(DateTime from) =>
+      _watchSessions(from, null);
+
+  /// Sessions that started at or after [from] and before [until], oldest
+  /// first. For a month: from its first day until the next month's.
+  Stream<List<WorkSession>> watchSessionsBetween(
+    DateTime from,
+    DateTime until,
+  ) => _watchSessions(from, until);
+
+  Stream<List<WorkSession>> _watchSessions(DateTime from, DateTime? until) {
     final query = _db.select(_db.workSessions)
       ..where((s) => s.startedAt.isBiggerOrEqualValue(from))
       ..orderBy([(s) => OrderingTerm.asc(s.startedAt)]);
+    // A second `where` adds to the first (both must hold).
+    if (until != null) {
+      query.where((s) => s.startedAt.isSmallerThanValue(until));
+    }
     return query.watch().map((rows) => rows.map(_toSession).toList());
   }
 
@@ -97,27 +111,55 @@ class WorkRepository {
 
   /// The days on or after [from] marked as a different kind than their
   /// weekday default.
-  Stream<Map<DateTime, DayKind>> watchDayKindsSince(DateTime from) {
+  Stream<Map<DateTime, DayKind>> watchDayKindsSince(DateTime from) =>
+      _watchDayKinds(from, null);
+
+  /// The days on or after [from] and before [until] marked as a different
+  /// kind than their weekday default.
+  Stream<Map<DateTime, DayKind>> watchDayKindsBetween(
+    DateTime from,
+    DateTime until,
+  ) => _watchDayKinds(from, until);
+
+  Stream<Map<DateTime, DayKind>> _watchDayKinds(
+    DateTime from,
+    DateTime? until,
+  ) {
+    // Day keys sort like the dates they stand for ('2026-12-25' comes before
+    // '2027-01-01'), so comparing the text compares the days.
     final query = _db.select(_db.dayOverrides)
       ..where((d) => d.day.isBiggerOrEqualValue(_dayKey(from)));
+    if (until != null) {
+      query.where((d) => d.day.isSmallerThanValue(_dayKey(until)));
+    }
     return query.watch().map(
       (rows) => {for (final row in rows) _parseDayKey(row.day): row.kind},
     );
   }
 
   /// Marks [day] as [kind], or back to its weekday default if [kind] is null.
-  Future<void> setDayKind(DateTime day, DayKind? kind) async {
-    if (kind == null) {
-      await (_db.delete(
-        _db.dayOverrides,
-      )..where((d) => d.day.equals(_dayKey(day)))).go();
-    } else {
-      await _db
-          .into(_db.dayOverrides)
-          .insertOnConflictUpdate(
-            DayOverridesCompanion.insert(day: _dayKey(day), kind: kind),
-          );
-    }
+  Future<void> setDayKind(DateTime day, DayKind? kind) =>
+      setDayKinds([day], kind);
+
+  /// Marks every one of [days] as [kind], or back to its weekday default if
+  /// [kind] is null: a whole vacation at once.
+  ///
+  /// Either every day changes or, if something fails, none does: the batch
+  /// runs as one transaction. It also changes the table only once, so screens
+  /// watching it update once instead of once per day.
+  Future<void> setDayKinds(Iterable<DateTime> days, DayKind? kind) {
+    final keys = {for (final day in days) _dayKey(day)};
+    if (keys.isEmpty) return Future.value();
+    return _db.batch((batch) {
+      if (kind == null) {
+        batch.deleteWhere(_db.dayOverrides, (d) => d.day.isIn(keys));
+      } else {
+        batch.insertAllOnConflictUpdate(_db.dayOverrides, [
+          for (final key in keys)
+            DayOverridesCompanion.insert(day: key, kind: kind),
+        ]);
+      }
+    });
   }
 
   static String _dayKey(DateTime day) =>

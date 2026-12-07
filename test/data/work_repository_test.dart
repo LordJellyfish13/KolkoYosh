@@ -63,6 +63,29 @@ void main() {
       expect(december.map((s) => s.start), [nine]);
     });
 
+    test('lists only the sessions of one month', () async {
+      final sessions = [
+        (DateTime(2026, 11, 30, 9), DateTime(2026, 11, 30, 17)),
+        (DateTime(2026, 12, 1), DateTime(2026, 12, 1, 8)),
+        // Runs past midnight into January, but started in December.
+        (DateTime(2026, 12, 31, 22), DateTime(2027, 1, 1, 2)),
+        (DateTime(2027, 1, 1, 9), DateTime(2027, 1, 1, 17)),
+      ];
+      for (final (start, end) in sessions) {
+        await repo.clockIn(start);
+        await repo.clockOut(end);
+      }
+
+      const december = YearMonth(2026, 12);
+      final listed = await repo
+          .watchSessionsBetween(december.firstDay, december.next.firstDay)
+          .first;
+      expect(listed.map((s) => s.start), [
+        DateTime(2026, 12, 1),
+        DateTime(2026, 12, 31, 22),
+      ]);
+    });
+
     test('knows when the user first clocked in', () async {
       expect(await repo.watchFirstClockIn().first, isNull);
       await repo.clockIn(nine);
@@ -186,6 +209,69 @@ void main() {
       expect(await repo.watchDayKindsSince(DateTime(2026, 12)).first, {
         monday: DayKind.holiday,
       });
+    });
+
+    test('lists only the days of one month', () async {
+      for (final day in [
+        DateTime(2026, 11, 30),
+        DateTime(2026, 12, 1),
+        DateTime(2026, 12, 31),
+        DateTime(2027, 1, 1),
+      ]) {
+        await repo.setDayKind(day, DayKind.vacation);
+      }
+
+      const december = YearMonth(2026, 12);
+      expect(
+        await repo
+            .watchDayKindsBetween(december.firstDay, december.next.firstDay)
+            .first,
+        {
+          DateTime(2026, 12, 1): DayKind.vacation,
+          DateTime(2026, 12, 31): DayKind.vacation,
+        },
+      );
+    });
+  });
+
+  group('marking many days', () {
+    // Christmas week, Monday to Thursday.
+    final week = [for (var day = 21; day <= 24; day++) DateTime(2026, 12, day)];
+    Future<Map<DateTime, DayKind>> marked() =>
+        repo.watchDayKindsSince(DateTime(2026, 12)).first;
+
+    test('marks every day', () async {
+      await repo.setDayKinds(week, DayKind.vacation);
+      expect(await marked(), {for (final day in week) day: DayKind.vacation});
+    });
+
+    test('changes days that were already marked', () async {
+      await repo.setDayKind(week.first, DayKind.sickLeave);
+      await repo.setDayKinds(week, DayKind.vacation);
+      expect((await marked())[week.first], DayKind.vacation);
+    });
+
+    test('null clears only the given days', () async {
+      final otherDay = DateTime(2026, 12, 7);
+      await repo.setDayKind(otherDay, DayKind.sickLeave);
+      await repo.setDayKinds(week, DayKind.vacation);
+
+      await repo.setDayKinds(week, null);
+      expect(await marked(), {otherDay: DayKind.sickLeave});
+    });
+
+    test('ignores the time of day and repeated days', () async {
+      await repo.setDayKinds([
+        DateTime(2026, 12, 21, 9),
+        DateTime(2026, 12, 21, 17),
+      ], DayKind.vacation);
+      expect(await marked(), {DateTime(2026, 12, 21): DayKind.vacation});
+    });
+
+    test('does nothing for no days', () async {
+      await repo.setDayKinds([], DayKind.vacation);
+      await repo.setDayKinds([], null);
+      expect(await marked(), isEmpty);
     });
   });
 }
