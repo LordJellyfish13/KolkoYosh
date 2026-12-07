@@ -39,6 +39,11 @@ void main() {
     );
   });
 
+  test('formatDayMonth writes the day the Croatian way', () {
+    expect(formatDayMonth(DateTime(2026, 11, 27)), '27.\u00A011.');
+    expect(formatDayMonth(DateTime(2027, 1, 6)), '6.\u00A01.');
+  });
+
   test('parseHours accepts a decimal comma or point', () {
     expect(parseHours('12,5'), const Duration(hours: 12, minutes: 30));
     expect(parseHours(' 20 '), const Duration(hours: 20));

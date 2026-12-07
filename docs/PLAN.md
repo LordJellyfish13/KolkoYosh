@@ -145,12 +145,18 @@ Done in `session_dialog.dart` (`SessionDialog.edit` / `SessionDialog.add`). Addi
 - [ ] Maybe: a quick "Dodaj prekovremene" on the home screen for after-hours work
 
 ### 2.5 Past months
-- [ ] Past months in Kalendar show their final balance (how the month ended).
-- [ ] Editing or adding in a past month works and updates that month's total.
+- [x] Past months in Kalendar show their final balance (how the month ended).
+- [x] Editing or adding in a past month works and updates that month's total.
+- [x] Adding hours before the tracking start asks: **regularly** since then (tracking moves back, missed days count) or a **one-off** (the hours are all overtime).
+- [x] The tracking start is stored in a new `settings` table: the first **schema migration** (version 1 → 2), set up with drift's `make-migrations`. Phones that already have data start tracking on the day of their first session, so their balance doesn't change (checked on a copy of a real database).
+
+Done in `balance.dart` (`expectedFrom`), `database.dart` (`Settings`, `migration`), `work_repository.dart` (`trackingStart`, `addSession(startTracking:)`) and `session_dialog.dart` (`RegularOrOneOffDialog`).
+
+*You'll learn:* schema migrations and why each step sees the old schema, filling in data during a migration, testing a migration, and keeping two writes in one transaction.
 
 ### 2.6 Optional: a note on a session
 - [ ] A note like "od kuće" or "vikend dežurstvo"
-- [ ] This needs a new database column, so it's a **schema migration** (version 1 → 2). That's a good thing to learn, since every real app needs migrations eventually.
+- [ ] This needs a new database column, so it's a **schema migration** (version 2 → 3). The steps are in `PROJECT_GUIDE.md` under "Changing the database"; this time it's `m.addColumn`.
 
 ### 2.7 Wrap up
 - [ ] Try it on the phone, update the docs, commit
@@ -168,6 +174,8 @@ Done in `session_dialog.dart` (`SessionDialog.edit` / `SessionDialog.add`). Addi
 - [ ] Which weekdays are workdays
 - [ ] Balance carries over between months: on/off (see open questions)
 - [ ] Public holidays: on/off
+- [ ] Work profile: regular hours (a 9–5 job, the default) or freelancer (nothing expected, every hour counts)
+- [ ] Show and change the tracking start ("Praćenje od 6. 12.")
 
 ### Getting it to your friend
 - [ ] Pixel-art app icon (it's still the Flutter logo)
@@ -204,3 +212,6 @@ Done in `session_dialog.dart` (`SessionDialog.edit` / `SessionDialog.add`). Addi
 | 2026-12-07 | A running session overlaps everything after its start | It hasn't ended; adding hours "inside" it would count them twice. |
 | 2026-12-07 | Overlaps are checked in the repository, in the write's transaction | The database knows every session, and nothing can slip in between the check and the write. |
 | 2026-12-07 | Live balance: today's shortfall counts right away | Before, it only counted at midnight, so leaving early showed a balance that dropped overnight. Now the number is always "if I stop now". |
+| 2026-12-07 | The tracking start is stored, not taken from the earliest session | Adding one old session used to move it back, and every workday since then counted as missed (−40h for one November entry). |
+| 2026-12-07 | Hours before the tracking start ask "Redovno ili jednokratno?" | Only the user knows if it was a missed stretch of work or a one-off Saturday job. |
+| 2026-12-07 | Days before the tracking start expect nothing but count their hours | So a one-off is all overtime, in its own month. |

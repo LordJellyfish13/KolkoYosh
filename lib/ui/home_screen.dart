@@ -43,7 +43,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Whether [_running] has been read from the database yet. Until then the
   /// scene can't tell an empty desk from one it just hasn't loaded.
   bool _runningLoaded = false;
-  DateTime? _firstClockIn;
+  DateTime? _trackingStart;
   Duration? _quota;
 
   @override
@@ -78,7 +78,9 @@ class _HomeScreenState extends State<HomeScreen> {
           _runningLoaded = true;
         }),
       ),
-      repo.watchFirstClockIn().listen((v) => setState(() => _firstClockIn = v)),
+      repo.watchTrackingStart().listen(
+        (v) => setState(() => _trackingStart = v),
+      ),
       repo.watchQuotaFor(month).listen((v) => setState(() => _quota = v)),
     ]);
   }
@@ -110,14 +112,12 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final snapshot = _calculator.snapshot(
-      periodStart: countingStart(
-        periodStart: _month.firstDay,
-        firstClockIn: _firstClockIn,
-        now: now,
-      ),
+      periodStart: _month.firstDay,
       now: now,
       sessions: _sessions,
       overrides: _dayKinds,
+      // Before the first session, only today counts.
+      expectedFrom: _trackingStart ?? now,
     );
     final text = Theme.of(context).textTheme;
     final running = _running;

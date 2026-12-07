@@ -144,34 +144,35 @@ void main() {
     });
   });
 
-  group('countingStart', () {
-    test('skips the days before the first clock-in', () {
-      expect(
-        countingStart(
-          periodStart: dec(1),
-          firstClockIn: dec(4, 9),
-          now: dec(7, 9),
-        ),
-        dec(4),
+  group('expectedFrom (when tracking started)', () {
+    test('days before it are not missed', () {
+      // Tue 1 to Thu 3 Dec expect nothing; Fri 4 Dec does.
+      final s = calculator.snapshot(
+        periodStart: dec(1),
+        now: dec(7, 7),
+        sessions: const [],
+        expectedFrom: dec(4),
       );
+      expect(s.balanceBeforeToday, const Duration(hours: -8));
     });
 
-    test('is the period start once tracking began earlier', () {
-      expect(
-        countingStart(
-          periodStart: dec(1),
-          firstClockIn: DateTime(2026, 11, 3, 9),
-          now: dec(7, 9),
-        ),
-        dec(1),
+    test('hours worked before it are all overtime: a one-off', () {
+      final s = calculator.snapshot(
+        periodStart: dec(1),
+        now: dec(7, 7),
+        sessions: [worked(dec(2, 8), dec(2, 12))],
+        expectedFrom: dec(7),
       );
+      expect(s.balanceBeforeToday, const Duration(hours: 4));
     });
 
-    test('is today before the first clock-in', () {
-      expect(
-        countingStart(periodStart: dec(1), firstClockIn: null, now: dec(7, 9)),
-        dec(7),
+    test('without it, every day of the period expects its hours', () {
+      final s = calculator.snapshot(
+        periodStart: dec(1),
+        now: dec(7, 7),
+        sessions: const [],
       );
+      expect(s.balanceBeforeToday, const Duration(hours: -32));
     });
   });
 
@@ -213,8 +214,8 @@ void main() {
       final balance = calculator.monthBalance(
         month: november,
         now: dec(7, 10),
-        firstClockIn: DateTime(2026, 11, 26, 8),
         sessions: lateNovember,
+        expectedFrom: DateTime(2026, 11, 26),
       );
       // 0 on Thursday, +2h on Friday, -8h for the missed Monday.
       expect(balance, const Duration(hours: -6));
@@ -225,35 +226,37 @@ void main() {
       final balance = calculator.monthBalance(
         month: december,
         now: dec(8, 7),
-        firstClockIn: dec(7, 8),
         sessions: sessions,
+        expectedFrom: monday,
       );
       final home = calculator.snapshot(
-        periodStart: monday,
+        periodStart: december.firstDay,
         now: dec(8, 7),
         sessions: sessions,
+        expectedFrom: monday,
       );
       // +4h from Monday, minus Tuesday's 8h not worked yet.
       expect(balance, const Duration(hours: -4));
       expect(balance, home.balance);
     });
 
-    test('a month before the first clock-in is zero', () {
+    test('a month before tracking started only counts its hours', () {
       final balance = calculator.monthBalance(
         month: november,
         now: dec(8, 7),
-        firstClockIn: dec(7, 8),
-        sessions: const [],
+        sessions: lateNovember,
+        expectedFrom: monday,
       );
-      expect(balance, Duration.zero);
+      // 8h + 10h, and none of November's workdays count as missed.
+      expect(balance, const Duration(hours: 18));
     });
 
     test('a month that has not started has no balance yet', () {
       final balance = calculator.monthBalance(
         month: december.next,
         now: dec(8, 7),
-        firstClockIn: dec(7, 8),
         sessions: const [],
+        expectedFrom: monday,
       );
       expect(balance, isNull);
     });

@@ -13,7 +13,13 @@ the device.
   the number never jumps at midnight. "Kolko još" is how much more today brings
   the balance back to zero.
 - A session counts on the day it started, even if it runs past midnight.
-- Days before your first clock-in don't count as missed.
+- Counting starts on the day you start tracking (your first session), so the
+  days before it don't count as missed.
+- Hours added before that day ask "Redovno ili jednokratno?". Regularly:
+  tracking moves back to that day, and workdays without hours since then count
+  as missed. A one-off: the hours are all overtime, and nothing else changes.
+- Past months in Kalendar show how they ended; adding or fixing hours there
+  updates them.
 - Croatian public holidays expect no hours, including the ones that move with
   Easter (Uskrsni ponedjeljak, Tijelovo). A holiday on a weekend gets no
   replacement day.

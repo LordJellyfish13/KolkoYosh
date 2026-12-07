@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/work_repository.dart';
 import '../domain/dates.dart';
+import '../domain/work_rules.dart';
 import '../domain/work_session.dart';
 import 'format.dart';
 
@@ -143,7 +144,13 @@ class _SessionDialogState extends State<SessionDialog> {
           end: _end,
         );
       } else {
-        await widget.repository.addSession(start: _start, end: _end!);
+        final regular = await _askIfRegular();
+        if (regular == null) return; // Backed out: keep choosing the times.
+        await widget.repository.addSession(
+          start: _start,
+          end: _end!,
+          startTracking: regular,
+        );
       }
     } on OverlapException catch (e) {
       if (!mounted) return;
@@ -153,6 +160,22 @@ class _SessionDialogState extends State<SessionDialog> {
     }
     // The dialog may have been closed while saving.
     if (mounted) Navigator.pop(context);
+  }
+
+  /// For a session added before the day tracking started: asks whether the
+  /// user has worked regularly since then (true) or only that once (false),
+  /// or null if they backed out. A day already tracked needs no answer.
+  Future<bool?> _askIfRegular() async {
+    final trackingStart = await widget.repository.trackingStart();
+    if (trackingStart == null || !widget.day.isBefore(trackingStart)) {
+      return false;
+    }
+    if (!mounted) return null;
+    return showDialog<bool>(
+      context: context,
+      builder: (_) =>
+          RegularOrOneOffDialog(day: widget.day, trackingStart: trackingStart),
+    );
   }
 
   Future<void> _delete() async {
@@ -235,6 +258,61 @@ class _SessionDialogState extends State<SessionDialog> {
         FilledButton(
           onPressed: _save,
           child: Text(widget.isAdding ? 'Dodaj' : 'Spremi'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Asks about hours added on [day], before [trackingStart]: has the user
+/// worked regularly since, or was it a one-off? Pops true for regularly and
+/// false for a one-off.
+///
+/// The answer tells a missed day from one that was never meant to be worked:
+/// a 9–5 worker filling in last week, or someone noting one Saturday job.
+class RegularOrOneOffDialog extends StatelessWidget {
+  const RegularOrOneOffDialog({
+    super.key,
+    required this.day,
+    required this.trackingStart,
+  });
+
+  final DateTime day;
+  final DateTime trackingStart;
+
+  @override
+  Widget build(BuildContext context) {
+    final from = formatDayMonth(day);
+    final missed = formatHoursShort(const WorkRules().dailyTarget);
+    const bold = TextStyle(fontWeight: .bold);
+    return AlertDialog(
+      title: Text('Radiš li redovno od $from?'),
+      content: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text:
+                  'Praćenje zasad počinje ${formatDayMonth(trackingStart)}\n\n',
+            ),
+            const TextSpan(text: 'Redovno: ', style: bold),
+            TextSpan(
+              text:
+                  'brojanje kreće od $from, a radni dani bez upisanih sati '
+                  'računaju se kao propušteni (-$missed).\n\n',
+            ),
+            const TextSpan(text: 'Jednokratno: ', style: bold),
+            const TextSpan(text: 'sati se samo dodaju kao prekovremeni.'),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Jednokratno'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Redovno'),
         ),
       ],
     );

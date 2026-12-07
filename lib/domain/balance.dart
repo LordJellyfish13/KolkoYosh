@@ -31,19 +31,6 @@ class BalanceSnapshot {
   Duration get remainingToday => balance.isNegative ? -balance : Duration.zero;
 }
 
-/// The day a period's balance counts from: [periodStart], or the day of the
-/// user's first clock-in if that is later, so days before they started using
-/// the app don't count as missed. Before any clock-in, that is today.
-DateTime countingStart({
-  required DateTime periodStart,
-  required DateTime? firstClockIn,
-  required DateTime now,
-}) {
-  final period = dateOnly(periodStart);
-  final tracking = dateOnly(firstClockIn ?? now);
-  return tracking.isAfter(period) ? tracking : period;
-}
-
 /// Works out overtime balances from work sessions.
 class BalanceCalculator {
   const BalanceCalculator([this.rules = const WorkRules()]);
@@ -67,6 +54,11 @@ class BalanceCalculator {
     return perDay;
   }
 
+  // About `expectedFrom` below: the day the user started tracking. Days
+  // before it expect nothing, so whatever was worked on them is all
+  // overtime: a one-off, not a missed day. Without it, every day of the
+  // period expects its usual hours.
+
   /// Time worked minus time expected over the days from [from] up to, but not
   /// including, [until].
   Duration balanceBetween({
@@ -75,11 +67,13 @@ class BalanceCalculator {
     required Iterable<WorkSession> sessions,
     required DateTime now,
     Map<DateTime, DayKind> overrides = const {},
+    DateTime? expectedFrom,
   }) => _balance(
     dateOnly(from),
     dateOnly(until),
     workedPerDay(sessions, now),
     overrides,
+    dateOnly(expectedFrom ?? from),
   );
 
   /// The balance at [now] for the period starting on [periodStart].
@@ -88,55 +82,46 @@ class BalanceCalculator {
     required DateTime now,
     required Iterable<WorkSession> sessions,
     Map<DateTime, DayKind> overrides = const {},
+    DateTime? expectedFrom,
   }) {
     final today = dateOnly(now);
     final worked = workedPerDay(sessions, now);
+    final expectedStart = dateOnly(expectedFrom ?? periodStart);
     return BalanceSnapshot(
       balanceBeforeToday: _balance(
         dateOnly(periodStart),
         today,
         worked,
         overrides,
+        expectedStart,
       ),
       workedToday: worked[today] ?? Duration.zero,
-      expectedToday: rules.expectedOn(today, overrides),
+      expectedToday: _expectedOn(today, overrides, expectedStart),
     );
   }
 
   /// [month]'s balance as it stands at [now]: how a past month ended, the
   /// same number the home screen shows for the current month, or null for a
   /// month that hasn't started yet.
-  ///
-  /// Like the home screen, it counts from [firstClockIn] if that came later
-  /// than the month's start.
   Duration? monthBalance({
     required YearMonth month,
     required DateTime now,
-    required DateTime? firstClockIn,
     required Iterable<WorkSession> sessions,
     Map<DateTime, DayKind> overrides = const {},
+    DateTime? expectedFrom,
   }) {
     if (now.isBefore(month.firstDay)) return null;
-    final from = countingStart(
-      periodStart: month.firstDay,
-      firstClockIn: firstClockIn,
-      now: now,
-    );
-    final end = month.next.firstDay;
-    if (now.isBefore(end)) {
-      return snapshot(
-        periodStart: from,
-        now: now,
-        sessions: sessions,
-        overrides: overrides,
-      ).balance;
-    }
+    // The current month counts up to and including today, like the home
+    // screen's live balance; a past month counts all its days.
+    final tomorrow = nextDay(dateOnly(now));
+    final monthEnd = month.next.firstDay;
     return balanceBetween(
-      from: from,
-      until: end,
+      from: month.firstDay,
+      until: tomorrow.isBefore(monthEnd) ? tomorrow : monthEnd,
       sessions: sessions,
       now: now,
       overrides: overrides,
+      expectedFrom: expectedFrom,
     );
   }
 
@@ -145,12 +130,22 @@ class BalanceCalculator {
     DateTime until,
     Map<DateTime, Duration> worked,
     Map<DateTime, DayKind> overrides,
+    DateTime expectedFrom,
   ) {
     var balance = Duration.zero;
     for (var day = from; day.isBefore(until); day = nextDay(day)) {
       balance +=
-          (worked[day] ?? Duration.zero) - rules.expectedOn(day, overrides);
+          (worked[day] ?? Duration.zero) -
+          _expectedOn(day, overrides, expectedFrom);
     }
     return balance;
   }
+
+  Duration _expectedOn(
+    DateTime day,
+    Map<DateTime, DayKind> overrides,
+    DateTime expectedFrom,
+  ) => day.isBefore(expectedFrom)
+      ? Duration.zero
+      : rules.expectedOn(day, overrides);
 }

@@ -1,0 +1,11 @@
+# Settings for code generation (dart run build_runner build).
+targets:
+  $default:
+    builders:
+      drift_dev:
+        options:
+          # Lets `dart run drift_dev make-migrations` find the database, save
+          # a snapshot of each schema version in drift_schemas/, and write
+          # migration steps and tests from them.
+          databases:
+            kolko_yosh: lib/data/database.dart

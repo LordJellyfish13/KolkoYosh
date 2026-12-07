@@ -54,23 +54,23 @@ class _CalendarScreenState extends State<CalendarScreen> {
   /// The shown month's sessions; null until they load.
   List<WorkSession>? _sessions;
   Map<DateTime, DayKind> _dayKinds = const {};
-  DateTime? _firstClockIn;
+  DateTime? _trackingStart;
 
-  late final StreamSubscription<DateTime?> _firstClockInSubscription;
+  late final StreamSubscription<DateTime?> _trackingStartSubscription;
   List<StreamSubscription<Object?>> _monthSubscriptions = const [];
 
   @override
   void initState() {
     super.initState();
-    _firstClockInSubscription = widget.repository.watchFirstClockIn().listen(
-      (v) => setState(() => _firstClockIn = v),
+    _trackingStartSubscription = widget.repository.watchTrackingStart().listen(
+      (v) => setState(() => _trackingStart = v),
     );
     _showMonth(YearMonth.of(widget.clock()));
   }
 
   @override
   void dispose() {
-    _firstClockInSubscription.cancel();
+    _trackingStartSubscription.cancel();
     for (final s in _monthSubscriptions) {
       s.cancel();
     }
@@ -256,9 +256,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     : _calculator.monthBalance(
                         month: _month,
                         now: now,
-                        firstClockIn: _firstClockIn,
                         sessions: sessions,
                         overrides: _dayKinds,
+                        // Before the first session, only today counts, as
+                        // on the home screen.
+                        expectedFrom: _trackingStart ?? now,
                       ),
                 onPrevious: () => setState(() => _showMonth(_month.previous)),
                 onNext: () => setState(() => _showMonth(_month.next)),

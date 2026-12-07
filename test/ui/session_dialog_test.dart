@@ -157,4 +157,78 @@ void main() {
       expect(find.byType(SessionDialog), findsOneWidget);
     });
   });
+
+  group('adding before tracking started', () {
+    // Tracking started on Sunday 6 December; the new hours are for Friday
+    // 27 November.
+    final sunday = DateTime(2026, 12, 6);
+    final friday = DateTime(2026, 11, 27);
+    final question = find.text('Radiš li redovno od 27.\u00A011.?');
+
+    Future<void> startTracking() => repo.addSession(
+      start: DateTime(2026, 12, 6, 10),
+      end: DateTime(2026, 12, 6, 19),
+    );
+
+    Future<DateTime?> trackingStart(WidgetTester tester) =>
+        tester.runAsync(repo.trackingStart).then((start) => start);
+
+    Future<void> add(WidgetTester tester) async {
+      await openAdd(tester, friday);
+      await tester.tap(find.text('Dodaj'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a one-off adds the hours and keeps the start', (tester) async {
+      await startTracking();
+      await add(tester);
+      expect(question, findsOneWidget);
+
+      await tester.tap(find.text('Jednokratno'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SessionDialog), findsNothing);
+      expect(await stored(tester), hasLength(2));
+      expect(await trackingStart(tester), sunday);
+    });
+
+    testWidgets('working regularly moves the start back', (tester) async {
+      await startTracking();
+      await add(tester);
+
+      await tester.tap(find.text('Redovno'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SessionDialog), findsNothing);
+      expect(await trackingStart(tester), friday);
+    });
+
+    testWidgets('backing out saves nothing and goes back to the times', (
+      tester,
+    ) async {
+      await startTracking();
+      await add(tester);
+
+      await tester.tapAt(const Offset(10, 10)); // Outside the question.
+      await tester.pumpAndSettle();
+
+      expect(question, findsNothing);
+      expect(find.byType(SessionDialog), findsOneWidget);
+      expect(await stored(tester), hasLength(1));
+    });
+
+    testWidgets('a day already tracked is added without asking', (
+      tester,
+    ) async {
+      await repo.addSession(
+        start: DateTime(2026, 11, 2, 8),
+        end: DateTime(2026, 11, 2, 16),
+      );
+      await add(tester);
+
+      expect(question, findsNothing);
+      expect(find.byType(SessionDialog), findsNothing);
+      expect(await stored(tester), hasLength(2));
+    });
+  });
 }

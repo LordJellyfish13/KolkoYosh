@@ -39,6 +39,10 @@ String formatHoursInput(Duration d) => (d.inMinutes / 60)
     .replaceFirst(RegExp(r'\.?0+$'), '')
     .replaceAll('.', ',');
 
+/// A day the Croatian way, without the year: '27. 11.'. The space doesn't
+/// break, so the date stays on one line.
+String formatDayMonth(DateTime day) => '${day.day}.\u00A0${day.month}.';
+
 /// [t]'s time of day the way the app's language writes it, like '16:30'.
 String formatClock(BuildContext context, DateTime t) =>
     TimeOfDay.fromDateTime(t).format(context);

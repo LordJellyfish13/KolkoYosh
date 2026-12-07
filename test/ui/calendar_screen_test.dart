@@ -317,6 +317,84 @@ void main() {
     });
   });
 
+  group('past months', () {
+    /// Like the real phone: tracking started on Sunday 6 December with 9h.
+    /// Monday the 7th has nothing yet, so December stands at +9h - 8h.
+    Future<void> openFromSunday(WidgetTester tester) async {
+      await work(dec(6, 10), dec(6, 19));
+      await openCalendar(tester);
+      expect(find.text('Stanje: +1h\u00A000m'), findsOneWidget);
+    }
+
+    Future<void> goTo(WidgetTester tester, IconData arrow) async {
+      await tester.tap(find.byIcon(arrow));
+      await tester.pumpAndSettle();
+    }
+
+    /// Holds a day without hours and adds the suggested 08:00 to 16:00.
+    Future<void> addEightHours(WidgetTester tester, int day) async {
+      await tester.longPress(find.text('$day'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dodaj'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a one-off only adds to its own month', (tester) async {
+      await openFromSunday(tester);
+      await goTo(tester, Icons.chevron_left);
+      expect(find.text('Stanje: 0h\u00A000m'), findsOneWidget); // Untracked.
+
+      await addEightHours(tester, 27);
+      await tester.tap(find.text('Jednokratno'));
+      await tester.pumpAndSettle();
+
+      // All overtime: none of November's workdays count as missed.
+      expect(find.text('Stanje: +8h\u00A000m'), findsOneWidget);
+      await goTo(tester, Icons.chevron_right);
+      expect(find.text('Stanje: +1h\u00A000m'), findsOneWidget);
+    });
+
+    testWidgets('working regularly counts every workday since', (tester) async {
+      await openFromSunday(tester);
+      await goTo(tester, Icons.chevron_left);
+
+      await addEightHours(tester, 27);
+      await tester.tap(find.text('Redovno'));
+      await tester.pumpAndSettle();
+
+      // Friday's 8h are what it expects; Monday 30 November had nothing.
+      expect(find.text('Stanje: -8h\u00A000m'), findsOneWidget);
+      // And so did Tuesday 1 to Friday 4 December: 4 x 8h.
+      await goTo(tester, Icons.chevron_right);
+      expect(find.text('Stanje: -31h\u00A000m'), findsOneWidget);
+    });
+
+    testWidgets('fixing a session in a past month updates its total', (
+      tester,
+    ) async {
+      // Mon 30 November, the first day ever worked: 10h, so +2h.
+      await work(DateTime(2026, 11, 30, 8), DateTime(2026, 11, 30, 18));
+      await openCalendar(tester);
+      await goTo(tester, Icons.chevron_left);
+      expect(find.text('Stanje: +2h\u00A000m'), findsOneWidget);
+
+      await tester.longPress(find.text('30'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('18:00')); // The end.
+      await tester.pumpAndSettle();
+      // The time picker opens on 18:00; switch to typing and enter 20:00.
+      await tester.tap(find.byIcon(Icons.keyboard_outlined));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, '20');
+      await tester.tap(find.text('U REDU')); // Croatian OK, in capitals.
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Spremi'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Stanje: +4h\u00A000m'), findsOneWidget);
+    });
+  });
+
   group('entering hours', () {
     Future<void> hold(WidgetTester tester, int day) async {
       await tester.longPress(find.text('$day'));

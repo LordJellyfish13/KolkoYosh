@@ -24,7 +24,7 @@ Each layer only depends on the ones below it. `domain/` doesn't know about scree
 |---|---|
 | [work_session.dart](../lib/domain/work_session.dart) | One clock-in/clock-out pair: start, end (empty while you're still at work), and its duration. |
 | [work_rules.dart](../lib/domain/work_rules.dart) | How much you're expected to work each day: 8h Mon–Fri, 0h on weekends. Also handles days off (holiday, vacation, sick leave). |
-| [balance.dart](../lib/domain/balance.dart) | **The core of the app.** Takes all the sessions and calculates your +/− for the month and how much is left today. |
+| [balance.dart](../lib/domain/balance.dart) | **The core of the app.** Takes all the sessions and calculates your +/− for the month and how much is left today. Days before you started tracking (`expectedFrom`) expect nothing, so hours on them are all overtime. |
 | [dates.dart](../lib/domain/dates.dart) | Date helpers such as "next day", "this month" and "days between", written to stay correct across daylight saving changes. |
 | [holidays.dart](../lib/domain/holidays.dart) | Croatian public holidays, including the ones that move with Easter. |
 
@@ -32,9 +32,10 @@ Each layer only depends on the ones below it. `domain/` doesn't know about scree
 
 | File | What it's for |
 |---|---|
-| [database.dart](../lib/data/database.dart) | Defines the 3 database tables: work sessions, day overrides (holiday etc.) and monthly quotas. |
+| [database.dart](../lib/data/database.dart) | Defines the 4 database tables: work sessions, day overrides (holiday etc.), monthly quotas and settings (single values like the day you started tracking). Also the **migration**: how an older database is brought up to date (see "Changing the database" below). |
 | [database.g.dart](../lib/data/database.g.dart) | **Generated, don't edit.** The `.g.` means a tool wrote it: drift reads `database.dart` and produces this code for you. Rebuild it with `dart run build_runner build` after changing tables. |
-| [work_repository.dart](../lib/data/work_repository.dart) | The **only** way the UI talks to the database: `clockIn()`, `clockOut()`, `setQuota()`, `updateSession()`, and the `watch...()` streams that update the screen whenever data changes. |
+| [database.steps.dart](../lib/data/database.steps.dart) | **Generated, don't edit.** Each old schema version, so every migration step sees the tables as they were then. Written by `make-migrations`. |
+| [work_repository.dart](../lib/data/work_repository.dart) | The **only** way the UI talks to the database: `clockIn()`, `clockOut()`, `addSession()`, `updateSession()`, `setQuota()`, `trackingStart()`, and the `watch...()` streams that update the screen whenever data changes. |
 
 ### `lib/ui/`: screens
 
@@ -42,7 +43,7 @@ Each layer only depends on the ones below it. `domain/` doesn't know about scree
 |---|---|
 | [home_screen.dart](../lib/ui/home_screen.dart) | The first screen: animation, balance, "Kolko još", quota, the Dolazak/Odlazak button and the forgotten-clock-out warning. |
 | [calendar_screen.dart](../lib/ui/calendar_screen.dart) | "Kalendar": a month grid with each day's kind and hours. Below it, the selected day: its sessions (tap to fix), "Dodaj zapis", and chips to mark it. Holding a day opens its hours; holding and dragging, or "Označi više dana", selects several days to mark at once. |
-| [session_dialog.dart](../lib/ui/session_dialog.dart) | The popup for a session: fixing or deleting one, or adding one by hand (start and end on a clock). |
+| [session_dialog.dart](../lib/ui/session_dialog.dart) | The popup for a session: fixing or deleting one, or adding one by hand (start and end on a clock). Adding hours before the day you started tracking asks "Redovno ili jednokratno?". |
 | [quota_dialog.dart](../lib/ui/quota_dialog.dart) | The popup for setting the monthly quota. |
 | [format.dart](../lib/ui/format.dart) | Turns numbers into text: `7h 05m`, `+4h 00m`, `7h30`, `08:00 – 16:30 (+1)`. It also reads what you type for the quota. |
 | [day_text.dart](../lib/ui/day_text.dart) | Words for days: the home screen's line about today ("Kolko još", "Danas je Božić"), day names like "Vikend", and Croatian plurals ("1 radni dan", "5 radnih dana"). |
@@ -72,6 +73,7 @@ It mirrors the `lib/` structure: `test/domain/balance_test.dart` tests `lib/doma
 
 - **Unit tests** call code directly. The repository tests use a real SQLite database kept in memory.
 - **Widget tests** (e.g. `test/ui/calendar_screen_test.dart`) build a screen and tap through it like a user.
+- **Migration tests** (`test/drift/`) upgrade an old database to the new version and check the tables and the data came through. The `generated/` folder in there is written by `make-migrations`.
 
 ## Config and platform files
 
@@ -80,6 +82,8 @@ It mirrors the `lib/` structure: `test/domain/balance_test.dart` tests `lib/doma
 | `pubspec.yaml` | **The project's settings file**: name, version, packages used (drift, image…) and the assets folder. Edit it by hand. |
 | `pubspec.lock` | The exact package versions that were installed. Written automatically, but keep it in git. |
 | `analysis_options.yaml` | Lint rules for `flutter analyze` (code-style warnings). |
+| `build.yaml` | Settings for code generation; tells drift where the database is, for `make-migrations`. |
+| `drift_schemas/` | A saved copy of every database version (`drift_schema_v1.json`, `_v2`…). **Keep them in git**: migrations and their tests are built from them. |
 | `android/`, `ios/` | Native "shell" projects that Flutter wraps your Dart code in. You rarely touch them. App name, icons and permissions live here: e.g. `android:label` in `android/app/src/main/AndroidManifest.xml` is the name shown on the phone. |
 | `build/` | Build output. Safe to delete, and ignored by git. |
 | `.metadata`, `kolko_yosh.iml` | Flutter and IDE bookkeeping. Ignore them. |
@@ -99,12 +103,23 @@ It mirrors the `lib/` structure: `test/domain/balance_test.dart` tests `lib/doma
 | I want to change… | Go to |
 |---|---|
 | The overtime maths | `lib/domain/balance.dart` or `work_rules.dart` |
-| What's saved | `lib/data/database.dart`, then run build_runner |
+| What's saved | `lib/data/database.dart`, then follow "Changing the database" below |
 | Text or layout on screen | `lib/ui/home_screen.dart` (or whichever screen it's on) |
 | Animation timing or behaviour | `lib/ui/scene/scene_script.dart` |
 | Public holidays | `lib/domain/holidays.dart` |
 | Day colours or the calendar's look | `lib/ui/calendar_screen.dart` (`_kindColor` near the bottom) |
 | How the art looks | `tool/sprites/art.dart`, then rerun the generator |
+
+## Changing the database
+
+Phones that already have the app have a database in the **old** shape, full of data. Changing a table means telling the app how to bring that database up to date: a **migration**. The steps:
+
+1. Change the tables in `database.dart` and bump `schemaVersion` (2 → 3).
+2. `dart run build_runner build`, then `dart run drift_dev make-migrations`. This saves the new version in `drift_schemas/`, adds a `from2To3` step to `database.steps.dart`, and updates the tests in `test/drift/`.
+3. Write the step in `migration` in `database.dart`: e.g. `await m.addColumn(schema.workSessions, schema.workSessions.note);`. If existing rows need filling in, do that there too (see `from1To2`).
+4. Add a test to `test/drift/kolko_yosh/migration_test.dart` that puts data into the old version and checks it after the upgrade, then `flutter test`.
+
+Never edit an old step once it's on a phone: the phone has already run it, and won't run it again.
 
 ## Common commands
 
@@ -116,5 +131,6 @@ It mirrors the `lib/` structure: `test/domain/balance_test.dart` tests `lib/doma
 | `flutter analyze` | Checks the code for mistakes and style problems. |
 | `dart format .` | Formats all the code consistently. |
 | `dart run build_runner build` | Regenerates `database.g.dart` after changing tables. |
+| `dart run drift_dev make-migrations` | Saves the current database version in `drift_schemas/` and writes migration steps and tests. |
 | `dart run tool/generate_sprites.dart` | Regenerates the PNGs from `art.dart`. |
 | `flutter pub get` | Downloads the packages listed in `pubspec.yaml`. |

@@ -35,14 +35,6 @@ class WorkRepository {
     return query.watch().map((rows) => rows.map(_toSession).toList());
   }
 
-  /// When the user first ever clocked in, or null if they never have.
-  Stream<DateTime?> watchFirstClockIn() {
-    final query = _db.select(_db.workSessions)
-      ..orderBy([(s) => OrderingTerm.asc(s.startedAt)])
-      ..limit(1);
-    return query.watchSingleOrNull().map((row) => row?.startedAt);
-  }
-
   /// The session the user is clocked in to, or null.
   Stream<WorkSession?> watchRunningSession() => _runningQuery()
       .watchSingleOrNull()
@@ -56,6 +48,7 @@ class WorkRepository {
     await _db
         .into(_db.workSessions)
         .insert(WorkSessionsCompanion.insert(startedAt: at));
+    await _startTracking(at);
   });
 
   /// Ends the running session at [at]. Throws [StateError] if none is
@@ -73,21 +66,28 @@ class WorkRepository {
   /// Adds a finished session, for time worked without clocking in: a
   /// forgotten day, or work from home after hours.
   ///
+  /// A session before the tracking start is a one-off: its hours are all
+  /// overtime, and the days around it still expect nothing. With
+  /// [startTracking], tracking moves back to its day instead: the user has
+  /// worked regularly since, so from then on a workday without hours counts
+  /// as missed. The first session ever starts tracking either way.
+  ///
   /// Throws [ArgumentError] if [end] isn't after [start], and
   /// [OverlapException] if the session would share time with another.
-  Future<void> addSession({required DateTime start, required DateTime end}) =>
-      _db.transaction(() async {
-        _checkEndAfterStart(start, end);
-        await _refuseOverlap(start, end);
-        await _db
-            .into(_db.workSessions)
-            .insert(
-              WorkSessionsCompanion.insert(
-                startedAt: start,
-                endedAt: Value(end),
-              ),
-            );
-      });
+  Future<void> addSession({
+    required DateTime start,
+    required DateTime end,
+    bool startTracking = false,
+  }) => _db.transaction(() async {
+    _checkEndAfterStart(start, end);
+    await _refuseOverlap(start, end);
+    await _db
+        .into(_db.workSessions)
+        .insert(
+          WorkSessionsCompanion.insert(startedAt: start, endedAt: Value(end)),
+        );
+    await _startTracking(start, moveBack: startTracking);
+  });
 
   /// Changes when session [id] started and ended, to fix a forgotten clock-in
   /// or clock-out. A null [end] keeps the running session running.
@@ -158,6 +158,39 @@ class WorkRepository {
   static WorkSession _toSession(WorkSessionRow row) =>
       WorkSession(id: row.id, start: row.startedAt, end: row.endedAt);
 
+  // Tracking start
+
+  /// The day the user started tracking, or null before their first session.
+  /// Days before it expect no hours: anything worked then was a one-off, so
+  /// it is all overtime.
+  Stream<DateTime?> watchTrackingStart() =>
+      _trackingStartQuery().watchSingleOrNull().map(_toTrackingStart);
+
+  /// The day the user started tracking, read once.
+  Future<DateTime?> trackingStart() =>
+      _trackingStartQuery().getSingleOrNull().then(_toTrackingStart);
+
+  /// Starts tracking on [at]'s day if nothing is tracked yet; with
+  /// [moveBack], also if that day comes before the current start. It never
+  /// moves later, so days already tracked stay tracked.
+  Future<void> _startTracking(DateTime at, {bool moveBack = false}) async {
+    final current = await trackingStart();
+    final moves =
+        current == null || (moveBack && dateOnly(at).isBefore(current));
+    if (!moves) return;
+    await _db
+        .into(_db.settings)
+        .insertOnConflictUpdate(
+          SettingsCompanion.insert(key: trackingStartKey, value: dayKey(at)),
+        );
+  }
+
+  SimpleSelectStatement<$SettingsTable, SettingRow> _trackingStartQuery() =>
+      _db.select(_db.settings)..where((s) => s.key.equals(trackingStartKey));
+
+  static DateTime? _toTrackingStart(SettingRow? row) =>
+      row == null ? null : parseDayKey(row.value);
+
   // Day kinds
 
   /// The days on or after [from] marked as a different kind than their
@@ -179,12 +212,12 @@ class WorkRepository {
     // Day keys sort like the dates they stand for ('2026-12-25' comes before
     // '2027-01-01'), so comparing the text compares the days.
     final query = _db.select(_db.dayOverrides)
-      ..where((d) => d.day.isBiggerOrEqualValue(_dayKey(from)));
+      ..where((d) => d.day.isBiggerOrEqualValue(dayKey(from)));
     if (until != null) {
-      query.where((d) => d.day.isSmallerThanValue(_dayKey(until)));
+      query.where((d) => d.day.isSmallerThanValue(dayKey(until)));
     }
     return query.watch().map(
-      (rows) => {for (final row in rows) _parseDayKey(row.day): row.kind},
+      (rows) => {for (final row in rows) parseDayKey(row.day): row.kind},
     );
   }
 
@@ -199,7 +232,7 @@ class WorkRepository {
   /// runs as one transaction. It also changes the table only once, so screens
   /// watching it update once instead of once per day.
   Future<void> setDayKinds(Iterable<DateTime> days, DayKind? kind) {
-    final keys = {for (final day in days) _dayKey(day)};
+    final keys = {for (final day in days) dayKey(day)};
     if (keys.isEmpty) return Future.value();
     return _db.batch((batch) {
       if (kind == null) {
@@ -212,13 +245,6 @@ class WorkRepository {
       }
     });
   }
-
-  static String _dayKey(DateTime day) =>
-      '${day.year.toString().padLeft(4, '0')}-'
-      '${day.month.toString().padLeft(2, '0')}-'
-      '${day.day.toString().padLeft(2, '0')}';
-
-  static DateTime _parseDayKey(String key) => dateOnly(DateTime.parse(key));
 
   // Monthly quotas
 

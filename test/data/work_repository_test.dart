@@ -86,13 +86,66 @@ void main() {
         DateTime(2026, 12, 31, 22),
       ]);
     });
+  });
 
-    test('knows when the user first clocked in', () async {
-      expect(await repo.watchFirstClockIn().first, isNull);
-      await repo.clockIn(nine);
-      await repo.clockOut(five);
-      await repo.clockIn(DateTime(2026, 12, 8, 9));
-      expect(await repo.watchFirstClockIn().first, nine);
+  group('tracking start', () {
+    final sunday = DateTime(2026, 12, 6);
+    final friday = DateTime(2026, 11, 27);
+
+    /// A finished 4h session on [day], from 08:00.
+    Future<void> addOn(DateTime day, {bool startTracking = false}) =>
+        repo.addSession(
+          start: atTime(day, 8, 0),
+          end: atTime(day, 12, 0),
+          startTracking: startTracking,
+        );
+
+    test('the first clock-in starts tracking, later ones do not', () async {
+      expect(await repo.trackingStart(), isNull);
+      await repo.clockIn(atTime(sunday, 9, 0));
+      await repo.clockOut(atTime(sunday, 17, 0));
+      await repo.clockIn(DateTime(2026, 12, 7, 9));
+      expect(await repo.watchTrackingStart().first, sunday);
+    });
+
+    test('the first session ever starts tracking, even when added', () async {
+      await addOn(friday);
+      expect(await repo.trackingStart(), friday);
+    });
+
+    test('a one-off before the start leaves it where it was', () async {
+      await addOn(sunday);
+      await addOn(friday);
+      expect(await repo.trackingStart(), sunday);
+    });
+
+    test('working regularly moves it back to the day', () async {
+      await addOn(sunday);
+      await addOn(friday, startTracking: true);
+      expect(await repo.trackingStart(), friday);
+    });
+
+    test('never moves it later', () async {
+      await addOn(friday);
+      await addOn(sunday, startTracking: true);
+      expect(await repo.trackingStart(), friday);
+    });
+
+    test('a refused session changes nothing', () async {
+      await addOn(sunday);
+      await addOn(friday);
+      await expectLater(
+        addOn(friday, startTracking: true),
+        throwsA(isA<OverlapException>()),
+      );
+      expect(await repo.trackingStart(), sunday);
+    });
+
+    test('deleting sessions keeps it', () async {
+      await repo.clockIn(atTime(sunday, 9, 0));
+      final session = (await repo.watchRunningSession().first)!;
+      await repo.deleteSession(session.id!);
+      expect(await repo.trackingStart(), sunday);
     });
   });
 
