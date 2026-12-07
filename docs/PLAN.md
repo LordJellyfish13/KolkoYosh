@@ -20,7 +20,7 @@ Tick a box (`- [ ]` → `- [x]`) when a step is done. Steps are in order: each o
 - Warning when clocked in for more than 12h ("Zaboravio si se odjaviti?")
 - Croatian dates and times
 
-- [ ] **Step 0: commit the work so far** (history screen, edit dialog, the docs)
+- [x] **Step 0: commit the work so far** (history screen, edit dialog, the docs)
 
 ---
 
@@ -31,10 +31,10 @@ Tick a box (`- [ ]` → `- [x]`) when a step is done. Steps are in order: each o
 **Good news:** the rules already understand day kinds (`DayKind`: workday, dayOff, holiday, vacation, sickLeave) and the database can store them (`DayOverrides` table, `setDayKind`). What's missing is the holiday list and a screen to set them.
 
 ### 1.1 Croatian public holidays, automatically
-- [ ] `lib/domain/holidays.dart`: `croatianHolidays(year)` returns each holiday's date and name.
-- [ ] Easter calculation (needed for the holidays that move every year)
-- [ ] `WorkRules.kindOf` checks, in this order: **day you marked** → **public holiday** → **weekday default**.
-- [ ] Tests: known Easter dates, all 14 holidays for 2026 and 2027, and a marked day beating a holiday
+- [x] `lib/domain/holidays.dart`: `croatianHolidays(year)` returns each holiday's date and name.
+- [x] Easter calculation (needed for the holidays that move every year)
+- [x] `WorkRules.kindOf` checks, in this order: **day you marked** → **public holiday** → **weekday default**.
+- [x] Tests: known Easter dates, all 14 holidays for 2026 and 2027, and a marked day beating a holiday
 
 **Holidays (14):**
 
@@ -56,6 +56,8 @@ Tick a box (`- [ ]` → `- [x]`) when a step is done. Steps are in order: each o
 | 26 Dec | Sveti Stjepan |
 
 Test values: Easter 2026 = 5 Apr (Tijelovo 4 Jun), Easter 2027 = 28 Mar (Tijelovo 27 May). A holiday on a weekend gets no replacement day in Croatia.
+
+The app uses short names ("Dan pobjede", "Dan sjećanja") so they fit on screen. Tijelovo sometimes lands on a fixed holiday (30 May 2024, 22 Jun 2000); that day then shows both names.
 
 *You'll learn:* functions as values (passing the holiday lookup into `WorkRules`), algorithms on dates, writing tests from known answers.
 

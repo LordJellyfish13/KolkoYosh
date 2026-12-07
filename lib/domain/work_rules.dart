@@ -1,4 +1,8 @@
 import 'dates.dart';
+import 'holidays.dart';
+
+/// Finds the public holiday on a day: its name, or null if there is none.
+typedef HolidayLookup = String? Function(DateTime day);
 
 /// What kind of day a calendar date is. Only [workday] expects hours; on every
 /// other kind, all time worked counts as overtime.
@@ -23,6 +27,7 @@ class WorkRules {
       DateTime.thursday,
       DateTime.friday,
     },
+    this.holidayOn = croatianHolidayOn,
   });
 
   /// Hours expected on each workday.
@@ -31,10 +36,20 @@ class WorkRules {
   /// The weekdays (as [DateTime.weekday] values) that are workdays by default.
   final Set<int> workdays;
 
+  /// Which days are public holidays.
+  final HolidayLookup holidayOn;
+
   /// The kind of [day], given the days the user marked differently.
+  ///
+  /// A day the user marked wins, so a holiday they worked can be marked as a
+  /// workday; then public holidays; then the weekday decides.
   DayKind kindOf(DateTime day, Map<DateTime, DayKind> overrides) =>
       overrides[dateOnly(day)] ??
-      (workdays.contains(day.weekday) ? DayKind.workday : DayKind.dayOff);
+      (holidayOn(day) != null
+          ? DayKind.holiday
+          : workdays.contains(day.weekday)
+          ? DayKind.workday
+          : DayKind.dayOff);
 
   /// The time [day] expects: [dailyTarget] on a workday, otherwise nothing.
   Duration expectedOn(DateTime day, Map<DateTime, DayKind> overrides) =>
