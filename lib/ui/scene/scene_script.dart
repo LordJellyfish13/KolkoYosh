@@ -16,23 +16,34 @@ enum Mood {
   /// On track: typing away.
   working,
 
-  /// Past the monthly quota: typing and sweating.
+  /// Past the month's quota of hours: typing and sweating.
   sweating,
 
   /// Well past the quota: the monitor is on fire.
   onFire,
 }
 
-/// The mood for a [balance], given the month's [quota]. "Well past" means
-/// half the quota again, and at least 5h, beyond it.
-Mood moodFor({required Duration balance, required Duration? quota}) {
-  if (balance.isNegative) return Mood.chill;
-  if (quota == null || balance < quota || balance == Duration.zero) {
-    return Mood.working;
+/// The mood for the month so far: the hours [worked] against the [quota],
+/// the hours the user means to work this month, and the overtime [balance].
+///
+/// Past the quota he sweats, just as the home screen's quota bar turns red.
+/// Short of it, he chills while behind on hours and works while on track.
+Mood moodFor({
+  required Duration balance,
+  required Duration worked,
+  required Duration? quota,
+}) {
+  if (quota != null && worked > quota) {
+    return worked >= quota + fireMargin(quota) ? Mood.onFire : Mood.sweating;
   }
-  final margin = Duration(minutes: max(quota.inMinutes ~/ 2, 5 * 60));
-  return balance >= quota + margin ? Mood.onFire : Mood.sweating;
+  return balance.isNegative ? Mood.chill : Mood.working;
 }
+
+/// How far past [quota] the hours go before the monitor catches fire: an
+/// eighth of the quota again (21h past 168h), and at least 5h. The home
+/// screen's quota bar is all red at the same point.
+Duration fireMargin(Duration quota) =>
+    Duration(minutes: max(quota.inMinutes ~/ 8, 5 * 60));
 
 /// What the scene is doing.
 enum ScenePhase {

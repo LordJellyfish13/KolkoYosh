@@ -172,6 +172,18 @@ void main() {
       expect(find.text('18:00'), findsOneWidget);
     });
 
+    testWidgets('today, the suggestion ends now at the latest', (tester) async {
+      // 17:30 to 18:30 would end in the future, at 18:00.
+      await openAdd(
+        tester,
+        DateTime(2026, 12, 7),
+        after: DateTime(2026, 12, 7, 17, 30),
+      );
+
+      expect(find.text('17:30'), findsOneWidget);
+      expect(find.text('18:00'), findsOneWidget);
+    });
+
     testWidgets('refuses hours that have not happened yet', (tester) async {
       await openAdd(tester, DateTime(2026, 12, 8)); // Tomorrow.
 
@@ -194,6 +206,55 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(SessionDialog), findsOneWidget);
+    });
+  });
+
+  group('note chips', () {
+    Finder chip(String note) => find.widgetWithText(ChoiceChip, note);
+
+    bool isChosen(WidgetTester tester, String note) =>
+        tester.widget<ChoiceChip>(chip(note)).selected;
+
+    testWidgets('none before any note was written', (tester) async {
+      await saved(nov(2, 8), nov(2, 16));
+      await openAdd(tester, DateTime(2026, 11, 30));
+      expect(find.byType(ChoiceChip), findsNothing);
+    });
+
+    testWidgets('a tap writes a note used before', (tester) async {
+      await saved(nov(2, 8), nov(2, 16), note: 'od kuće');
+      await saved(nov(3, 8), nov(3, 16), note: 'teren');
+      await openAdd(tester, DateTime(2026, 11, 30));
+      expect(chip('od kuće'), findsOneWidget);
+
+      await tester.tap(chip('teren'));
+      await tester.pump();
+      expect(isChosen(tester, 'teren'), isTrue);
+      expect(isChosen(tester, 'od kuće'), isFalse);
+
+      await tester.tap(find.text('Dodaj'));
+      await tester.pumpAndSettle();
+      expect(await notes(tester), ['od kuće', 'teren', 'teren']);
+    });
+
+    testWidgets('typing a note chooses its chip', (tester) async {
+      await saved(nov(2, 8), nov(2, 16), note: 'od kuće');
+      await openAdd(tester, DateTime(2026, 11, 30));
+
+      await tester.enterText(noteField(), 'od kuće');
+      await tester.pump();
+      expect(isChosen(tester, 'od kuće'), isTrue);
+    });
+
+    testWidgets('tapping the chosen one clears the note', (tester) async {
+      final session = await saved(nov(30, 8), nov(30, 16), note: 'od kuće');
+      await openDialog(tester, session);
+      expect(isChosen(tester, 'od kuće'), isTrue);
+
+      await tester.tap(chip('od kuće'));
+      await tester.tap(find.text('Spremi'));
+      await tester.pumpAndSettle();
+      expect(await notes(tester), [null]);
     });
   });
 

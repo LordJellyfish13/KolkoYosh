@@ -7,33 +7,70 @@ Duration ms(int milliseconds) => Duration(milliseconds: milliseconds);
 
 void main() {
   group('moodFor', () {
-    test('chills while behind', () {
-      expect(moodFor(balance: h(-1), quota: h(10)), Mood.chill);
+    // A quota of all the hours for the month; on fire 21h past it.
+    final quota = h(168);
+
+    test('chills while behind on hours', () {
+      expect(moodFor(balance: h(-1), worked: h(100), quota: quota), Mood.chill);
+      expect(moodFor(balance: h(-1), worked: h(100), quota: null), Mood.chill);
     });
 
-    test('works while under the quota or without one', () {
-      expect(moodFor(balance: Duration.zero, quota: h(10)), Mood.working);
-      expect(moodFor(balance: h(9.9), quota: h(10)), Mood.working);
-      expect(moodFor(balance: h(100), quota: null), Mood.working);
+    test('works while on track, or without a quota', () {
+      expect(
+        moodFor(balance: Duration.zero, worked: Duration.zero, quota: quota),
+        Mood.working,
+      );
+      expect(
+        moodFor(balance: h(5), worked: h(167.9), quota: quota),
+        Mood.working,
+      );
+      expect(
+        moodFor(balance: h(100), worked: h(300), quota: null),
+        Mood.working,
+      );
     });
 
-    test('sweats from the quota, and is on fire half a quota past it', () {
-      expect(moodFor(balance: h(20), quota: h(20)), Mood.sweating);
-      expect(moodFor(balance: h(29.9), quota: h(20)), Mood.sweating);
-      expect(moodFor(balance: h(30), quota: h(20)), Mood.onFire);
+    test('reaching the quota exactly is not past it', () {
+      expect(moodFor(balance: h(0), worked: quota, quota: quota), Mood.working);
+    });
+
+    test('sweats past the quota, and is on fire an eighth past it', () {
+      expect(
+        moodFor(balance: h(1), worked: h(168.1), quota: quota),
+        Mood.sweating,
+      );
+      expect(
+        moodFor(balance: h(1), worked: h(188.9), quota: quota),
+        Mood.sweating,
+      );
+      expect(moodFor(balance: h(1), worked: h(189), quota: quota), Mood.onFire);
+    });
+
+    test('past the quota counts more than being behind', () {
+      // Possible with a quota below the month's regular hours.
+      expect(
+        moodFor(balance: h(-2), worked: h(170), quota: quota),
+        Mood.sweating,
+      );
     });
 
     test('needs at least 5h past a small quota to catch fire', () {
-      expect(moodFor(balance: h(6.9), quota: h(2)), Mood.sweating);
-      expect(moodFor(balance: h(7), quota: h(2)), Mood.onFire);
+      expect(
+        moodFor(balance: h(1), worked: h(24.9), quota: h(20)),
+        Mood.sweating,
+      );
+      expect(moodFor(balance: h(1), worked: h(25), quota: h(20)), Mood.onFire);
     });
 
-    test('with a zero quota, any overtime counts as past it', () {
+    test('with a zero quota, any hour counts as past it', () {
       expect(
-        moodFor(balance: Duration.zero, quota: Duration.zero),
+        moodFor(balance: h(0), worked: Duration.zero, quota: Duration.zero),
         Mood.working,
       );
-      expect(moodFor(balance: h(1), quota: Duration.zero), Mood.sweating);
+      expect(
+        moodFor(balance: h(1), worked: h(1), quota: Duration.zero),
+        Mood.sweating,
+      );
     });
   });
 

@@ -13,18 +13,19 @@ Tick a box (`- [ ]` → `- [x]`) when a step is done. Steps are in order: each o
 ## ✅ Done
 
 - Clock in/out, saved in a local SQLite database (drift)
-- Monthly balance with a flexible 40h week (8h Mon–Fri, extra hours carry to the next days)
-- "Kolko još" for today, and an editable monthly quota
-- Pixel-art office scene: the guy walks in, punches the clock, works; mood follows the balance (chill, working, sweating, on fire)
-- Evidencija: this month's sessions, with editing and deleting
+- Monthly balance with a flexible 40h week (8h Mon–Fri, extra hours carry to the next days), live through the day
+- "Kolko još" for today, and an editable monthly quota of hours worked
+- Pixel-art office scene: the guy walks in, punches the clock, works; mood follows the balance and the quota (chill, working, sweating, on fire)
 - Warning when clocked in for more than 12h ("Zaboravio si se odjaviti?")
 - Croatian dates and times
+- **Milestone 1:** public holidays, and days off marked in Kalendar (one day or several)
+- **Milestone 2:** hours entered by hand (Kalendar and "Dodaj prekovremene"), no overlaps, past months, the tracking start, notes on sessions
 
 - [x] **Step 0: commit the work so far** (history screen, edit dialog, the docs)
 
 ---
 
-## Milestone 1: Days off
+## Milestone 1: Days off ✅
 
 **Why:** every weekday currently expects 8h. Christmas (Fri 25 Dec 2026) would show −8h, and a week of vacation −40h.
 
@@ -115,7 +116,7 @@ Done in `calendar_screen.dart` (`_PeriodPanel`; the grid works out which day is 
 
 ---
 
-## Milestone 2: Entering hours by hand
+## Milestone 2: Entering hours by hand ✅
 
 **Why:** for days you forgot to clock in at all, and for work done after hours or at home.
 
@@ -142,7 +143,7 @@ Done in `session_dialog.dart` (`SessionDialog.edit` / `SessionDialog.add`). Addi
 ### 2.4 Entering hours for a day
 - [x] **Hold a day without dragging** opens its hours: add a session, or edit it if the day has one (holding and dragging still selects several days).
 - [x] "Dodaj zapis" in the Kalendar day panel does the same
-- [ ] Maybe: a quick "Dodaj prekovremene" on the home screen for after-hours work
+- [x] "Dodaj prekovremene" on the home screen, after clocking out: today's after-hours work, suggesting the hour that just ended (or since the last clock-out, if that was sooner)
 
 ### 2.5 Past months
 - [x] Past months in Kalendar show their final balance (how the month ended).
@@ -157,14 +158,18 @@ Done in `balance.dart` (`expectedFrom`), `database.dart` (`Settings`, `migration
 ### 2.6 Optional: a note on a session
 - [x] A note like "od kuće" or "vikend dežurstvo": a "Bilješka" field in the session dialog, shown under the session's times in Kalendar.
 - [x] A new database column, so a **schema migration** (version 2 → 3, `m.addColumn`). Checked on a copy of a real version 2 database; a version 1 database goes 1 → 2 → 3 in one go.
-- [ ] Maybe: the notes used before as quick chips, so "od kuće" is one tap
+- [x] The notes used before as quick chips under the field, so "od kuće" is one tap (the 5 most recently written; tapping the chosen one clears the note)
 
 Done in `database.dart` (`note`, `from2To3`), `work_repository.dart` (notes are trimmed; a blank one is none) and `session_dialog.dart`.
 
-*You'll learn:* adding a column, why `required String? note` beats an optional one, and how a new widget can break a test whose finder was too broad.
+*You'll learn:* adding a column, why `required String? note` beats an optional one, how a new widget can break a test whose finder was too broad, `GROUP BY` queries with drift's `selectOnly`, and rebuilding part of a widget with `ListenableBuilder`.
 
 ### 2.7 Wrap up
-- [ ] Try it on the phone, update the docs, commit
+- [x] Update the docs (README, PROJECT_GUIDE, this plan)
+- [x] The phone's database: already at version 3, migrations went through
+- [x] Fix: hours added afterwards didn't count toward the quota (39,5h of a 40h quota still said "behind"). The quota now counts every hour worked in the month, and the overtime balance shows apart from it.
+- [x] Fix: working past midnight dropped the month by 8h and raised what was left to the quota. A new day now expects its hours from 06:00 (`WorkRules.newDayAt`).
+- [ ] Try "Dodaj prekovremene" and the new quota on the phone (set it again: 40h now means 40 hours in total), then commit
 
 ---
 
@@ -221,3 +226,12 @@ Done in `database.dart` (`note`, `from2To3`), `work_repository.dart` (notes are 
 | 2026-12-07 | Hours before the tracking start ask "Redovno ili jednokratno?" | Only the user knows if it was a missed stretch of work or a one-off Saturday job. |
 | 2026-12-07 | Days before the tracking start expect nothing but count their hours | So a one-off is all overtime, in its own month. |
 | 2026-12-07 | `updateSession` requires the note (`required String? note`) | An optional one can't tell "no note" from "not said", so an edit that forgot it would erase the note. |
+| 2026-12-07 | "Dodaj prekovremene" only shows when clocked out | While clocked in, the clock already counts the hours; the button's place shows "Na poslu od" then. |
+| 2026-12-07 | Suggested times in the add dialog never end in the future | A suggestion that can't be saved only gets in the way. |
+| 2026-12-07 | Home screen as two cards, the clock button fixed at the bottom | Grouped instead of loose centred text; the quota shows as progress; "Dodaj prekovremene" moved up within thumb reach; the rest scrolls on small screens. |
+| 2026-12-07 | The quota bar: a flag at the quota, red past it | Going over the quota should look different from reaching it. The flag stays at 80% of the bar; the red part is full where the monitor catches fire, so the bar and the scene agree. |
+| 2026-12-07 | Today's line says "Dosta za danas ✓", not "kvota" | "Kvota" means the monthly quota on the same screen. |
+| 2026-12-08 | The quota is all hours worked in the month, not overtime | Hours added afterwards never reached it, and the user thinks of the month as "how many hours". Hours worked only go up, so the bar never moves back; the overtime balance stays, above the bar. |
+| 2026-12-08 | A new day expects its hours from 06:00, not midnight | Working past midnight dropped the balance by 8h at 00:00. Before 06:00 it's still the night of the day before. |
+| 2026-12-08 | The monitor catches fire an eighth past the quota (at least 5h) | Half the quota fit 20h of overtime, not 180h of work: that would be 90h over. |
+| 2026-12-08 | The quota is written by the flag | It keeps the line under the bar short enough for one line on a phone: "Odrađeno 51h 00m · još 129h 00m". |

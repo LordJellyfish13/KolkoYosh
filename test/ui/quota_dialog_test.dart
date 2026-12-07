@@ -8,14 +8,18 @@ void main() {
   Future<Duration? Function()> openDialog(
     WidgetTester tester, {
     Duration? current,
+    Duration? regular,
   }) async {
     Duration? result;
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
           builder: (context) => TextButton(
-            onPressed: () async =>
-                result = await showQuotaDialog(context, current: current),
+            onPressed: () async => result = await showQuotaDialog(
+              context,
+              current: current,
+              regular: regular,
+            ),
             child: const Text('open'),
           ),
         ),
@@ -55,6 +59,11 @@ void main() {
     expect(find.text('10'), findsOneWidget);
   });
 
+  testWidgets('mentions the month\'s regular hours as a guide', (tester) async {
+    await openDialog(tester, regular: const Duration(hours: 176));
+    expect(find.text('Redovno ovaj mjesec: 176h'), findsOneWidget);
+  });
+
   testWidgets('stays open and says so when the input is not a number', (
     tester,
   ) async {
@@ -63,7 +72,7 @@ void main() {
     await tester.tap(find.text('Spremi'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Upiši broj sati, npr. 10 ili 12,5.'), findsOneWidget);
+    expect(find.text('Upiši broj sati, npr. 180 ili 172,5.'), findsOneWidget);
     expect(find.byType(QuotaDialog), findsOneWidget);
     expect(result(), isNull);
   });

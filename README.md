@@ -9,9 +9,10 @@ the device.
 - Mon–Fri expect 8h each; weekends expect nothing, so weekend work is all overtime.
 - Hours are flexible across days: a 12h Monday banks +4h, so Tuesday needs only 4h.
 - The balance is live: it shows where the month stands if you stop right now.
-  A workday morning starts 8h lower and climbs back as the hours come in, so
-  the number never jumps at midnight. "Kolko još" is how much more today brings
-  the balance back to zero.
+  From 06:00 a workday starts 8h lower and climbs back as the hours come in.
+  Not from midnight: working past midnight is still finishing the day before,
+  so the number doesn't drop by 8h at 00:00. "Kolko još" is how much more
+  today brings the balance back to zero.
 - A session counts on the day it started, even if it runs past midnight.
 - Counting starts on the day you start tracking (your first session), so the
   days before it don't count as missed.
@@ -31,12 +32,19 @@ the device.
 - A day off taken on overtime stays a workday: its 8h come off the balance.
 - On a day that expects no hours, the home screen names the day ("Danas je
   Božić", "Vikend je") instead of asking for hours.
-- The monthly quota can be changed at any time; a month without one uses the last one set.
+- The monthly quota is all the hours you mean to work that month, overtime
+  included, like 180h (the dialog shows the month's regular hours as a guide,
+  like 176h). The bar under the balance fills with every hour worked, hours
+  added by hand too, and turns red past the quota; the big number above it is
+  overtime only. The quota can be changed at any time; a month without one
+  uses the last one set.
 - Hours can be added by hand in Kalendar (hold a day, or "Dodaj zapis"), for a
-  forgotten clock-in or work from home. Sessions can't overlap, so no hour
+  forgotten clock-in or work from home. After clocking out, "Dodaj
+  prekovremene" on the home screen adds today's after-hours work, suggesting
+  the hour that just ended. Suggested times never run into the future. Sessions can't overlap, so no hour
   counts twice; a running session overlaps everything after its start.
 - A session can have a note ("od kuće", "vikend dežurstvo"), shown under its
-  times in Kalendar.
+  times in Kalendar. Notes used before come back as chips, one tap each.
 
 ## Layout
 
@@ -47,6 +55,7 @@ lib/
   ui/         screens and formatting
   ui/scene/   the pixel-art office: layout, animation timeline, painter
 assets/sprites/  sprite sheets (generated, see Art)
+drift_schemas/   a saved copy of every database version, for migrations
 tool/        the sprite generator
 test/        mirrors lib/
 ```
@@ -59,10 +68,14 @@ flutter test
 flutter run
 ```
 
-After changing tables in `lib/data/database.dart`, regenerate the database code:
+After changing tables in `lib/data/database.dart`, bump `schemaVersion`,
+regenerate the database code and the migration files, then write the new
+migration step (the full recipe is in `docs/PROJECT_GUIDE.md`, "Changing the
+database"):
 
 ```sh
 dart run build_runner build
+dart run drift_dev make-migrations
 ```
 
 ## Art

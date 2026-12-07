@@ -27,10 +27,7 @@ void main() {
     });
 
     test('says when the day is done', () {
-      expect(
-        headline(thursday, remaining: Duration.zero),
-        'Za danas si gotov ✓',
-      );
+      expect(headline(thursday, remaining: Duration.zero), 'Dosta za danas ✓');
     });
   });
 

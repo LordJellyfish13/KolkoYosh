@@ -102,6 +102,45 @@ void main() {
     expect(s.workedToday, Duration.zero);
   });
 
+  group('the new day starts at 06:00', () {
+    // Clocked in Monday 15:00 and still working.
+    final lateShift = [WorkSession(start: dec(7, 15))];
+
+    test('working past midnight does not drop the balance by 8h', () {
+      final s = calculator.snapshot(
+        periodStart: monday,
+        now: dec(8, 0, 30),
+        sessions: lateShift,
+      );
+      // 9h30m on Monday: +1h30m, and Tuesday expects nothing yet.
+      expect(s.balanceBeforeToday, const Duration(hours: 1, minutes: 30));
+      expect(s.expectedToday, Duration.zero);
+      expect(s.balance, const Duration(hours: 1, minutes: 30));
+      expect(s.remainingToday, Duration.zero);
+    });
+
+    test('from 06:00 the new day expects its hours', () {
+      final s = calculator.snapshot(
+        periodStart: monday,
+        now: dec(8, 6),
+        sessions: lateShift,
+      );
+      // 15h on Monday: +7h, minus Tuesday's 8h.
+      expect(s.expectedToday, const Duration(hours: 8));
+      expect(s.balance, const Duration(hours: -1));
+    });
+
+    test('the day start is a setting', () {
+      const midnight = BalanceCalculator(WorkRules(newDayAt: Duration.zero));
+      final s = midnight.snapshot(
+        periodStart: monday,
+        now: dec(8, 0, 30),
+        sessions: lateShift,
+      );
+      expect(s.expectedToday, const Duration(hours: 8));
+    });
+  });
+
   test('sessions before the period start are ignored', () {
     final s = calculator.snapshot(
       periodStart: dec(1),
@@ -201,6 +240,45 @@ void main() {
     expect(s.balanceBeforeToday, const Duration(hours: 2));
   });
 
+  group('workedBetween', () {
+    test('counts every hour, whatever the days expect', () {
+      final total = calculator.workedBetween(
+        from: dec(1),
+        until: dec(8),
+        sessions: [
+          worked(DateTime(2026, 11, 30, 8), DateTime(2026, 11, 30, 16)),
+          worked(dec(1, 8), dec(1, 16)),
+          worked(dec(5, 10), dec(5, 13)), // a Saturday
+          WorkSession(start: dec(7, 15)), // running since Monday 15:00
+          worked(dec(8, 8), dec(8, 9)),
+        ],
+        now: dec(8, 0, 30),
+      );
+      // 8h + 3h + 9h30m: not November, not Tuesday.
+      expect(total, const Duration(hours: 20, minutes: 30));
+    });
+  });
+
+  group('expectedBetween', () {
+    test('December 2026: 22 workdays, 176h', () {
+      // 23 weekdays, minus Christmas on Friday the 25th.
+      final regular = calculator.expectedBetween(
+        from: dec(1),
+        until: DateTime(2027),
+      );
+      expect(regular, const Duration(hours: 176));
+    });
+
+    test('a vacation day takes its hours off', () {
+      final regular = calculator.expectedBetween(
+        from: dec(1),
+        until: DateTime(2027),
+        overrides: {monday: DayKind.vacation},
+      );
+      expect(regular, const Duration(hours: 168));
+    });
+  });
+
   group('monthBalance', () {
     const november = YearMonth(2026, 11);
     const december = YearMonth(2026, 12);
@@ -238,6 +316,17 @@ void main() {
       // +4h from Monday, minus Tuesday's 8h not worked yet.
       expect(balance, const Duration(hours: -4));
       expect(balance, home.balance);
+    });
+
+    test('the current month after midnight: still the home number', () {
+      final sessions = [WorkSession(start: dec(7, 15))];
+      final balance = calculator.monthBalance(
+        month: december,
+        now: dec(8, 0, 30),
+        sessions: sessions,
+        expectedFrom: monday,
+      );
+      expect(balance, const Duration(hours: 1, minutes: 30));
     });
 
     test('a month before tracking started only counts its hours', () {

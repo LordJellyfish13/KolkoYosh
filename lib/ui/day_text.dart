@@ -14,7 +14,7 @@ String todayHeadline({
 }) => switch (rules.kindOf(today, overrides)) {
   DayKind.workday =>
     remaining == Duration.zero
-        ? 'Za danas si gotov ✓'
+        ? 'Dosta za danas ✓'
         : 'Kolko još: ${formatDuration(remaining)}',
   DayKind.holiday => switch (rules.holidayOn(today)) {
     // The user marked the day as a holiday that isn't a public one.

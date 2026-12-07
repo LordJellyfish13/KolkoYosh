@@ -95,14 +95,31 @@ class _SessionDialogState extends State<SessionDialog> {
   };
   late DateTime? _end = switch ((widget.session, widget.after)) {
     (final session?, _) => session.end,
-    (null, final after?) => after.add(const Duration(hours: 1)),
-    (null, null) => atTime(widget.day, 16, 0),
+    (null, final after?) => _upToNow(after.add(const Duration(hours: 1))),
+    (null, null) => _upToNow(atTime(widget.day, 16, 0)),
   };
+
+  /// A suggested [end], or now if that comes first: hours being added have
+  /// already happened, so the suggestion shouldn't run into the future. Now
+  /// is cut to the minute, like a time from the picker.
+  DateTime _upToNow(DateTime end) {
+    final now = widget.clock();
+    final thisMinute = atTime(dateOnly(now), now.hour, now.minute);
+    return end.isAfter(thisMinute) && thisMinute.isAfter(_start)
+        ? thisMinute
+        : end;
+  }
+
   String? _error;
 
   /// The note being written: the session's own when fixing one. The State
   /// made it, so the State disposes of it.
   late final _note = TextEditingController(text: widget.session?.note);
+
+  /// The notes used before, to pick with one tap. Asked for once, when the
+  /// dialog opens: a FutureBuilder handed a new future on every build would
+  /// ask the database again each time and flicker.
+  late final _recentNotes = widget.repository.recentNotes();
 
   @override
   void dispose() {
@@ -262,6 +279,11 @@ class _SessionDialogState extends State<SessionDialog> {
             ),
             textCapitalization: .sentences,
           ),
+          FutureBuilder(
+            future: _recentNotes,
+            builder: (context, snapshot) =>
+                _NoteChips(notes: snapshot.data ?? const [], controller: _note),
+          ),
           if (_error case final error?)
             Padding(
               padding: const .only(top: 8),
@@ -285,6 +307,51 @@ class _SessionDialogState extends State<SessionDialog> {
           child: Text(widget.isAdding ? 'Dodaj' : 'Spremi'),
         ),
       ],
+    );
+  }
+}
+
+/// The notes used before, as chips under the note field: tapping one writes
+/// it in, and tapping the chosen one again clears the note.
+class _NoteChips extends StatelessWidget {
+  const _NoteChips({required this.notes, required this.controller});
+
+  final List<String> notes;
+  final TextEditingController controller;
+
+  /// Replaces the note with [text], with the cursor after it, so typing
+  /// carries on from there.
+  void _write(String text) => controller.value = TextEditingValue(
+    text: text,
+    selection: .collapsed(offset: text.length),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    if (notes.isEmpty) return const SizedBox.shrink();
+    // A TextEditingController tells its listeners when the text changes, so
+    // this rebuilds the chips (and only them) as the user types: the chosen
+    // chip always matches what's in the field.
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => Align(
+        alignment: .centerLeft,
+        child: Padding(
+          padding: const .only(top: 8),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final note in notes)
+                ChoiceChip(
+                  label: Text(note, maxLines: 1, overflow: .ellipsis),
+                  selected: controller.text.trim() == note,
+                  onSelected: (selected) => _write(selected ? note : ''),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

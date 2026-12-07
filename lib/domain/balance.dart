@@ -21,9 +21,9 @@ class BalanceSnapshot {
   final Duration expectedToday;
 
   /// The headline number: where the period stands if the user stops working
-  /// now. Today counts like any other day, as far as it has got: a workday
-  /// morning starts 8h lower and climbs back as the hours come in, so the
-  /// number never jumps at midnight.
+  /// now. Today counts like any other day, as far as it has got: from 06:00
+  /// a workday starts 8h lower and climbs back as the hours come in. Not
+  /// from midnight, so working past midnight doesn't drop the number.
   Duration get balance => balanceBeforeToday + workedToday - expectedToday;
 
   /// How much more to work today to get the balance back to zero: with +4h
@@ -96,8 +96,44 @@ class BalanceCalculator {
         expectedStart,
       ),
       workedToday: worked[today] ?? Duration.zero,
-      expectedToday: _expectedOn(today, overrides, expectedStart),
+      // Before the new day starts (06:00), today expects nothing yet.
+      expectedToday: now.isBefore(rules.dayStartsAt(today))
+          ? Duration.zero
+          : _expectedOn(today, overrides, expectedStart),
     );
+  }
+
+  /// Time worked on the days from [from] up to, but not including, [until],
+  /// whatever those days expect; a running session counts up to [now].
+  Duration workedBetween({
+    required DateTime from,
+    required DateTime until,
+    required Iterable<WorkSession> sessions,
+    required DateTime now,
+  }) {
+    final first = dateOnly(from);
+    final end = dateOnly(until);
+    var total = Duration.zero;
+    for (final session in sessions) {
+      if (!session.day.isBefore(first) && session.day.isBefore(end)) {
+        total += session.durationAt(now);
+      }
+    }
+    return total;
+  }
+
+  /// The hours the days from [from] up to, but not including, [until]
+  /// expect: a month's regular hours, before any overtime.
+  Duration expectedBetween({
+    required DateTime from,
+    required DateTime until,
+    Map<DateTime, DayKind> overrides = const {},
+  }) {
+    var total = Duration.zero;
+    for (var day = dateOnly(from); day.isBefore(until); day = nextDay(day)) {
+      total += rules.expectedOn(day, overrides);
+    }
+    return total;
   }
 
   /// [month]'s balance as it stands at [now]: how a past month ended, the
@@ -111,13 +147,20 @@ class BalanceCalculator {
     DateTime? expectedFrom,
   }) {
     if (now.isBefore(month.firstDay)) return null;
-    // The current month counts up to and including today, like the home
-    // screen's live balance; a past month counts all its days.
-    final tomorrow = nextDay(dateOnly(now));
-    final monthEnd = month.next.firstDay;
+    // The current month is exactly the home screen's live balance; a past
+    // month counts all its days.
+    if (now.isBefore(month.next.firstDay)) {
+      return snapshot(
+        periodStart: month.firstDay,
+        now: now,
+        sessions: sessions,
+        overrides: overrides,
+        expectedFrom: expectedFrom,
+      ).balance;
+    }
     return balanceBetween(
       from: month.firstDay,
-      until: tomorrow.isBefore(monthEnd) ? tomorrow : monthEnd,
+      until: month.next.firstDay,
       sessions: sessions,
       now: now,
       overrides: overrides,

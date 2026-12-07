@@ -167,6 +167,24 @@ class WorkRepository {
     if (other != null) throw OverlapException(_toSession(other));
   }
 
+  /// The notes written on sessions so far, each once, the most recently
+  /// written first, and at most [limit] of them: the ones to offer with one
+  /// tap. "Most recently written" goes by the session's id, which counts up
+  /// as sessions are added, so hours added today for last month still count
+  /// as recent.
+  Future<List<String>> recentNotes({int limit = 5}) {
+    final note = _db.workSessions.note;
+    // Like SQL: SELECT note FROM work_sessions WHERE note IS NOT NULL
+    // GROUP BY note ORDER BY MAX(id) DESC LIMIT 5.
+    final query = _db.selectOnly(_db.workSessions)
+      ..addColumns([note])
+      ..where(note.isNotNull())
+      ..groupBy([note])
+      ..orderBy([OrderingTerm.desc(_db.workSessions.id.max())])
+      ..limit(limit);
+    return query.map((row) => row.read(note)!).get();
+  }
+
   /// Deletes session [id]. Deleting the running session clocks out without
   /// recording any time.
   Future<void> deleteSession(int id) =>

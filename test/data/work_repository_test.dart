@@ -250,6 +250,18 @@ void main() {
       expect(await note(), isNull);
     });
 
+    test('the recent ones: each once, the latest first', () async {
+      await repo.addSession(start: at(6), end: at(7), note: 'od kuće');
+      await repo.addSession(start: at(7), end: at(8));
+      await repo.addSession(start: at(8), end: at(9), note: 'teren');
+      await repo.addSession(start: at(9), end: at(10), note: 'od kuće');
+      // Added last, though it was earlier that day.
+      await repo.addSession(start: at(5), end: at(6), note: 'dežurstvo');
+
+      expect(await repo.recentNotes(), ['dežurstvo', 'od kuće', 'teren']);
+      expect(await repo.recentNotes(limit: 2), ['dežurstvo', 'od kuće']);
+    });
+
     test('fixing a session changes or removes it', () async {
       await repo.addSession(start: at(8), end: at(12), note: 'od kuće');
       final id = (await repo.watchSessionsSince(at(0)).first).single.id!;

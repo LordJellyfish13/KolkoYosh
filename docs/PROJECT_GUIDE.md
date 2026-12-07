@@ -23,8 +23,8 @@ Each layer only depends on the ones below it. `domain/` doesn't know about scree
 | File | What it's for |
 |---|---|
 | [work_session.dart](../lib/domain/work_session.dart) | One clock-in/clock-out pair: start, end (empty while you're still at work), and its duration. |
-| [work_rules.dart](../lib/domain/work_rules.dart) | How much you're expected to work each day: 8h Mon–Fri, 0h on weekends. Also handles days off (holiday, vacation, sick leave). |
-| [balance.dart](../lib/domain/balance.dart) | **The core of the app.** Takes all the sessions and calculates your +/− for the month and how much is left today. Days before you started tracking (`expectedFrom`) expect nothing, so hours on them are all overtime. |
+| [work_rules.dart](../lib/domain/work_rules.dart) | How much you're expected to work each day: 8h Mon–Fri, 0h on weekends. Also handles days off (holiday, vacation, sick leave), and when a new day starts expecting its hours (`newDayAt`, 06:00). |
+| [balance.dart](../lib/domain/balance.dart) | **The core of the app.** Takes all the sessions and calculates your +/− for the month and how much is left today. Days before you started tracking (`expectedFrom`) expect nothing, so hours on them are all overtime. Also sums the hours worked (`workedBetween`, what the quota counts) and the hours a month expects (`expectedBetween`). |
 | [dates.dart](../lib/domain/dates.dart) | Date helpers such as "next day", "this month" and "days between", written to stay correct across daylight saving changes. |
 | [holidays.dart](../lib/domain/holidays.dart) | Croatian public holidays, including the ones that move with Easter. |
 
@@ -41,10 +41,11 @@ Each layer only depends on the ones below it. `domain/` doesn't know about scree
 
 | File | What it's for |
 |---|---|
-| [home_screen.dart](../lib/ui/home_screen.dart) | The first screen: animation, balance, "Kolko još", quota, the Dolazak/Odlazak button and the forgotten-clock-out warning. |
+| [home_screen.dart](../lib/ui/home_screen.dart) | The first screen: the animation, then two cards (the month: the overtime balance, and the hours worked against the quota; today: hours, "Kolko još" and "Dodaj prekovremene" after clocking out), the forgotten-clock-out warning, and the Dolazak/Odlazak button fixed at the bottom. Each part is its own small widget (`_BalanceCard`, `_TodayCard`…) at the end of the file. |
 | [calendar_screen.dart](../lib/ui/calendar_screen.dart) | "Kalendar": a month grid with each day's kind and hours. Below it, the selected day: its sessions (tap to fix), "Dodaj zapis", and chips to mark it. Holding a day opens its hours; holding and dragging, or "Označi više dana", selects several days to mark at once. |
 | [session_dialog.dart](../lib/ui/session_dialog.dart) | The popup for a session: fixing or deleting one, or adding one by hand (start and end on a clock). Adding hours before the day you started tracking asks "Redovno ili jednokratno?". |
-| [quota_dialog.dart](../lib/ui/quota_dialog.dart) | The popup for setting the monthly quota. |
+| [quota_dialog.dart](../lib/ui/quota_dialog.dart) | The popup for setting the monthly quota: all the hours for the month, with the month's regular hours (like 176h) as a guide. |
+| [quota_bar.dart](../lib/ui/quota_bar.dart) | The home screen's quota bar: fills with the hours worked this month, teal up to a flag at the quota (written next to it), red past it, all red where the monitor catches fire (`fireMargin` in `scene_script.dart`). |
 | [format.dart](../lib/ui/format.dart) | Turns numbers into text: `7h 05m`, `+4h 00m`, `7h30`, `08:00 – 16:30 (+1)`. It also reads what you type for the quota. |
 | [day_text.dart](../lib/ui/day_text.dart) | Words for days: the home screen's line about today ("Kolko još", "Danas je Božić"), day names like "Vikend", and Croatian plurals ("1 radni dan", "5 radnih dana"). |
 
@@ -53,7 +54,7 @@ Each layer only depends on the ones below it. `domain/` doesn't know about scree
 | File | What it's for |
 |---|---|
 | [scene_layout.dart](../lib/ui/scene/scene_layout.dart) | **Where** things are: scene size (96×64 pixels), the guy's positions, the clock, the desk, and the list of sprite frames. |
-| [scene_script.dart](../lib/ui/scene/scene_script.dart) | **What** happens **when**: walk in, punch the clock, sit down, type, sweat or catch fire depending on your balance. Given a time `t`, it returns which frame to show. It's plain Dart, so it can be tested. |
+| [scene_script.dart](../lib/ui/scene/scene_script.dart) | **What** happens **when**: walk in, punch the clock, sit down, type, chill when behind on hours, sweat or catch fire past the quota. Given a time `t`, it returns which frame to show. It's plain Dart, so it can be tested. |
 | [office_scene.dart](../lib/ui/scene/office_scene.dart) | The Flutter widget that runs the clock (Ticker), asks the script for the current frame, and paints it sharply at whole-pixel sizes. |
 
 ## `assets/sprites/`: the images
@@ -91,7 +92,7 @@ It mirrors the `lib/` structure: `test/domain/balance_test.dart` tests `lib/doma
 ## Example: what happens when you tap "Dolazak"
 
 1. **home_screen.dart**: the button calls `repository.clockIn()`.
-2. **work_repository.dart**: inserts a new row into the database.
+2. **work_repository.dart**: inserts a new row into the database (and the very first time, notes that tracking starts today).
 3. **database.dart**: drift sees the table changed and the `watch` stream sends out the new list of sessions.
 4. **home_screen.dart** receives the list and asks **balance.dart** (which uses **work_rules.dart**) for the new balance.
 5. **scene_script.dart**: `moodFor(balance)` picks the mood, and `clockedIn` turning true starts the "arrive" script.

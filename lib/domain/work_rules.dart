@@ -28,6 +28,7 @@ class WorkRules {
       DateTime.friday,
     },
     this.holidayOn = croatianHolidayOn,
+    this.newDayAt = const Duration(hours: 6),
   });
 
   /// Hours expected on each workday.
@@ -38,6 +39,15 @@ class WorkRules {
 
   /// Which days are public holidays.
   final HolidayLookup holidayOn;
+
+  /// When a day starts expecting its hours, as time after midnight. Until
+  /// then it's still the night after the day before: someone working past
+  /// midnight is finishing yesterday, not already behind on today.
+  final Duration newDayAt;
+
+  /// The moment [day] starts expecting its hours: 06:00 by default.
+  DateTime dayStartsAt(DateTime day) =>
+      atTime(dateOnly(day), newDayAt.inHours, newDayAt.inMinutes.remainder(60));
 
   /// The kind of [day], given the days the user marked differently.
   ///
