@@ -8,7 +8,7 @@ import '../domain/dates.dart';
 import '../domain/work_rules.dart';
 import '../domain/work_session.dart';
 import 'day_text.dart';
-import 'edit_session_dialog.dart';
+import 'session_dialog.dart';
 import 'format.dart';
 
 /// A month at a glance: each day coloured by its kind, with the hours worked.
@@ -41,6 +41,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
   /// While choosing several days: where the period ends, before or after
   /// [_selected] and maybe in another month. Null when one day is selected.
   DateTime? _periodEnd;
+
+  /// Whether a finger is holding a day right now.
+  bool _holding = false;
 
   /// The period's first and last day, in order, whichever way it was chosen.
   (DateTime, DateTime) get _period {
@@ -131,8 +134,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
   /// Starts choosing several days from the selected one.
   void _startPeriod() => setState(() => _periodEnd = _selected);
 
-  /// A long press on a day starts a period there; dragging moves its end.
-  void _startPeriodAt(DateTime day) => setState(() {
+  /// Holding a day starts a period there; dragging moves its end. Letting go
+  /// without leaving the day opens its hours instead (see [_releaseHold]).
+  void _holdDay(DateTime day) => setState(() {
+    _holding = true;
     _selected = day;
     _periodEnd = day;
   });
@@ -140,6 +145,49 @@ class _CalendarScreenState extends State<CalendarScreen> {
   void _dragPeriodTo(DateTime day) {
     if (day != _periodEnd) setState(() => _periodEnd = day);
   }
+
+  /// The finger lifted after holding. If it never moved on to another day,
+  /// the user wanted that day's hours rather than several days.
+  void _releaseHold() {
+    if (!_holding) return; // The hold started over an empty cell.
+    _holding = false;
+    if (_periodEnd != _selected) return; // Dragged: keep the period.
+    setState(() => _periodEnd = null);
+    _openHours(_selected);
+  }
+
+  /// Opens [day]'s hours: its session to fix if it has exactly one, and
+  /// otherwise a new one to add. Days still to come have no hours yet.
+  void _openHours(DateTime day) {
+    if (day.isAfter(widget.clock())) return;
+    final daySessions = _sessionsOn(day);
+    if (daySessions.length == 1) {
+      showEditSessionDialog(
+        context,
+        widget.repository,
+        daySessions.single,
+        clock: widget.clock,
+      );
+    } else {
+      _addSession(day);
+    }
+  }
+
+  /// Opens a new session on [day], starting where the day's last session
+  /// ended (if it has ended), so work added on top doesn't overlap it.
+  void _addSession(DateTime day) => showAddSessionDialog(
+    context,
+    widget.repository,
+    day,
+    after: _sessionsOn(day).lastOrNull?.end,
+    clock: widget.clock,
+  );
+
+  /// The shown month's sessions that count toward [day], oldest first.
+  List<WorkSession> _sessionsOn(DateTime day) => [
+    for (final session in _sessions ?? const <WorkSession>[])
+      if (session.day == day) session,
+  ];
 
   /// Leaves the period, back to one selected day: the one tapped last, which
   /// is always in the shown month.
@@ -223,8 +271,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 worked: _calculator.workedPerDay(sessions ?? const [], now),
                 kindOf: (day) => rules.kindOf(day, _dayKinds),
                 onTap: _tapDay,
-                onLongPress: _startPeriodAt,
+                onLongPress: _holdDay,
                 onDrag: _dragPeriodTo,
+                onRelease: _releaseHold,
               ),
               const Divider(height: 32),
               if (_periodEnd == null)
@@ -236,13 +285,18 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   onMark: _mark,
                   onUnmark: _unmark,
                   onMarkSeveral: _startPeriod,
-                  sessions: sessions?.where((s) => s.day == _selected).toList(),
+                  sessions: sessions == null ? null : _sessionsOn(_selected),
                   now: now,
                   onTap: (session) => showEditSessionDialog(
                     context,
                     widget.repository,
                     session,
+                    clock: widget.clock,
                   ),
+                  // Days still to come have no hours yet.
+                  onAdd: _selected.isAfter(now)
+                      ? null
+                      : () => _addSession(_selected),
                 )
               else
                 _PeriodPanel(
@@ -361,6 +415,7 @@ class _MonthGrid extends StatelessWidget {
     required this.onTap,
     required this.onLongPress,
     required this.onDrag,
+    required this.onRelease,
   });
 
   final YearMonth month;
@@ -375,6 +430,9 @@ class _MonthGrid extends StatelessWidget {
 
   /// The finger moved onto another day while holding.
   final ValueChanged<DateTime> onDrag;
+
+  /// The finger let go after holding.
+  final VoidCallback onRelease;
 
   @override
   Widget build(BuildContext context) {
@@ -419,6 +477,7 @@ class _MonthGrid extends StatelessWidget {
             final day = dayAt(details.localPosition);
             if (day != null) onDrag(day);
           },
+          onLongPressEnd: (_) => onRelease(),
           child: GridView.count(
             crossAxisCount: 7,
             // The grid sits inside the screen's scrolling list: it takes only
@@ -601,6 +660,7 @@ class _DayPanel extends StatelessWidget {
     required this.sessions,
     required this.now,
     required this.onTap,
+    required this.onAdd,
   });
 
   final DateTime day;
@@ -621,6 +681,9 @@ class _DayPanel extends StatelessWidget {
   final List<WorkSession>? sessions;
   final DateTime now;
   final ValueChanged<WorkSession> onTap;
+
+  /// Adds a session to the day; null for a day still to come.
+  final VoidCallback? onAdd;
 
   @override
   Widget build(BuildContext context) {
@@ -689,7 +752,7 @@ class _DayPanel extends StatelessWidget {
         Padding(
           padding: const .fromLTRB(16, 0, 16, 8),
           child: Text(
-            'Ili drži dan u kalendaru i povuci prstom.',
+            'Savjet: drži dan za upis sati, ili drži i povuci za više dana.',
             style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
         ),
@@ -713,6 +776,18 @@ class _DayPanel extends StatelessWidget {
               trailing: Text(formatDuration(session.durationAt(now))),
               onTap: () => onTap(session),
             ),
+        if (onAdd != null)
+          Padding(
+            padding: const .symmetric(horizontal: 8),
+            child: Align(
+              alignment: .centerLeft,
+              child: TextButton.icon(
+                onPressed: onAdd,
+                icon: const Icon(Icons.add),
+                label: const Text('Dodaj zapis'),
+              ),
+            ),
+          ),
       ],
     );
   }

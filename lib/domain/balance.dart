@@ -20,24 +20,15 @@ class BalanceSnapshot {
   /// The time today expects: the daily target on a workday, otherwise zero.
   final Duration expectedToday;
 
-  /// The headline number: the balance up to today, plus whatever today has
-  /// gone past its target.
-  ///
-  /// Today's shortfall is only counted once the day is over, so the number
-  /// doesn't start every morning at -8h.
-  Duration get balance {
-    final todaySurplus = workedToday - expectedToday;
-    return todaySurplus.isNegative
-        ? balanceBeforeToday
-        : balanceBeforeToday + todaySurplus;
-  }
+  /// The headline number: where the period stands if the user stops working
+  /// now. Today counts like any other day, as far as it has got: a workday
+  /// morning starts 8h lower and climbs back as the hours come in, so the
+  /// number never jumps at midnight.
+  Duration get balance => balanceBeforeToday + workedToday - expectedToday;
 
-  /// How much more to work today for the period to end today at zero or
-  /// above: with +4h banked, an 8h day needs only 4h.
-  Duration get remainingToday {
-    final remaining = expectedToday - workedToday - balanceBeforeToday;
-    return remaining.isNegative ? Duration.zero : remaining;
-  }
+  /// How much more to work today to get the balance back to zero: with +4h
+  /// banked, an 8h day needs only 4h. Zero once the balance is zero or more.
+  Duration get remainingToday => balance.isNegative ? -balance : Duration.zero;
 }
 
 /// The day a period's balance counts from: [periodStart], or the day of the

@@ -87,7 +87,7 @@ void main() {
     ];
     final s = const BalanceCalculator(rules).snapshot(
       periodStart: DateTime(2026, 12, 21),
-      now: DateTime(2026, 12, 28, 7), // The Monday after.
+      now: DateTime(2026, 12, 27, 12), // The Sunday after.
       sessions: sessions,
     );
     expect(s.balance, Duration.zero);

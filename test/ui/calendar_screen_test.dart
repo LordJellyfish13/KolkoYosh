@@ -5,6 +5,7 @@ import 'package:kolko_yosh/data/database.dart';
 import 'package:kolko_yosh/data/work_repository.dart';
 import 'package:kolko_yosh/domain/work_rules.dart';
 import 'package:kolko_yosh/ui/calendar_screen.dart';
+import 'package:kolko_yosh/ui/session_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -211,8 +212,8 @@ void main() {
     testWidgets('updates the month balance', (tester) async {
       await work(dec(7, 8), dec(7, 12));
       await openCalendar(tester);
-      // 4h of today's 8h: the shortfall only counts once the day is over.
-      expect(find.text('Stanje: 0h\u00A000m'), findsOneWidget);
+      // 4h of today's 8h: 4h short so far.
+      expect(find.text('Stanje: -4h\u00A000m'), findsOneWidget);
 
       // On vacation nothing is expected, so all 4h are overtime.
       await tapChip(tester, 'Godišnji');
@@ -313,6 +314,67 @@ void main() {
       await tapInView(tester, find.text('Vrati na zadano'));
       expect(find.text('Razdoblje je vraćeno na zadano.'), findsOneWidget);
       expect(await marked(tester), {dec(28): DayKind.vacation});
+    });
+  });
+
+  group('entering hours', () {
+    Future<void> hold(WidgetTester tester, int day) async {
+      await tester.longPress(find.text('$day'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('holding a day without hours adds a session to it', (
+      tester,
+    ) async {
+      await openCalendar(tester);
+      await hold(tester, 4); // Friday, nothing worked.
+
+      expect(find.textContaining('Novi zapis'), findsOneWidget);
+      await tester.tap(find.text('Dodaj'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SessionDialog), findsNothing);
+      expect(find.text('8h'), findsOneWidget); // In the day's cell.
+      expect(find.text('08:00 – 16:00'), findsOneWidget); // In the panel.
+    });
+
+    testWidgets('holding a day with one session opens it to fix', (
+      tester,
+    ) async {
+      await work(dec(7, 8), dec(7, 12));
+      await openCalendar(tester);
+      await hold(tester, 7);
+
+      expect(find.byType(SessionDialog), findsOneWidget);
+      expect(find.text('Obriši'), findsOneWidget);
+      expect(find.text('Spremi'), findsOneWidget);
+    });
+
+    testWidgets('holding a day still to come just selects it', (tester) async {
+      await openCalendar(tester);
+      await hold(tester, 10);
+
+      expect(find.byType(SessionDialog), findsNothing);
+      expect(find.text('Četvrtak, 10. prosinca 2026.'), findsOneWidget);
+      expect(find.text('Dodaj zapis'), findsNothing);
+    });
+
+    testWidgets('"Dodaj zapis" adds after the day\'s last session', (
+      tester,
+    ) async {
+      await work(dec(7, 8), dec(7, 12));
+      await openCalendar(tester);
+
+      await tester.ensureVisible(find.text('Dodaj zapis'));
+      await tester.pump();
+      await tester.tap(find.text('Dodaj zapis'));
+      await tester.pumpAndSettle();
+      expect(find.text('12:00'), findsOneWidget);
+      expect(find.text('13:00'), findsOneWidget);
+
+      await tester.tap(find.text('Dodaj'));
+      await tester.pumpAndSettle();
+      expect(find.text('12:00 – 13:00'), findsOneWidget);
     });
   });
 }

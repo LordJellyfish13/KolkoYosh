@@ -25,11 +25,12 @@ void main() {
         sessions: [twelveHourMonday],
       );
       expect(s.balanceBeforeToday, const Duration(hours: 4));
-      expect(s.balance, const Duration(hours: 4));
+      // Stopping before starting Tuesday: +4h banked, 8h short today.
+      expect(s.balance, const Duration(hours: -4));
       expect(s.remainingToday, const Duration(hours: 4));
     });
 
-    test('after 4h on Tuesday the day is done, and Wednesday starts at 0', () {
+    test('after 4h on Tuesday the day is done, and Wednesday banks 0', () {
       final sessions = [twelveHourMonday, worked(dec(8, 8), dec(8, 12))];
 
       final tuesday = calculator.snapshot(
@@ -37,7 +38,7 @@ void main() {
         now: dec(8, 12, 30),
         sessions: sessions,
       );
-      expect(tuesday.balance, const Duration(hours: 4));
+      expect(tuesday.balance, Duration.zero);
       expect(tuesday.remainingToday, Duration.zero);
 
       final wednesday = calculator.snapshot(
@@ -45,7 +46,8 @@ void main() {
         now: dec(9, 7),
         sessions: sessions,
       );
-      expect(wednesday.balance, Duration.zero);
+      expect(wednesday.balanceBeforeToday, Duration.zero);
+      expect(wednesday.balance, const Duration(hours: -8));
       expect(wednesday.remainingToday, const Duration(hours: 8));
     });
 
@@ -64,7 +66,8 @@ void main() {
         now: dec(8, 7),
         sessions: const [],
       );
-      expect(s.balance, const Duration(hours: -8));
+      expect(s.balanceBeforeToday, const Duration(hours: -8));
+      expect(s.balance, const Duration(hours: -16));
       expect(s.remainingToday, const Duration(hours: 16));
     });
   });
@@ -230,7 +233,8 @@ void main() {
         now: dec(8, 7),
         sessions: sessions,
       );
-      expect(balance, const Duration(hours: 4));
+      // +4h from Monday, minus Tuesday's 8h not worked yet.
+      expect(balance, const Duration(hours: -4));
       expect(balance, home.balance);
     });
 

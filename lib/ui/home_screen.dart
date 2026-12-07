@@ -9,7 +9,7 @@ import '../domain/work_rules.dart';
 import '../domain/work_session.dart';
 import 'calendar_screen.dart';
 import 'day_text.dart';
-import 'edit_session_dialog.dart';
+import 'session_dialog.dart';
 import 'format.dart';
 import 'quota_dialog.dart';
 import 'scene/office_scene.dart';

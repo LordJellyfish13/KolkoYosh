@@ -10,30 +10,93 @@ import 'format.dart';
 Future<void> showEditSessionDialog(
   BuildContext context,
   WorkRepository repository,
-  WorkSession session,
-) => showDialog<void>(
+  WorkSession session, {
+  DateTime Function() clock = DateTime.now,
+}) => showDialog<void>(
   context: context,
-  builder: (_) => EditSessionDialog(repository: repository, session: session),
+  builder: (_) => SessionDialog.edit(
+    repository: repository,
+    session: session,
+    clock: clock,
+  ),
 );
 
-class EditSessionDialog extends StatefulWidget {
-  const EditSessionDialog({
+/// Opens a dialog for adding a session on [day]: time worked without
+/// clocking in. It starts at 08:00, or at [after] (where the day's last
+/// session ended) for work added on top. Saving writes straight to
+/// [repository].
+Future<void> showAddSessionDialog(
+  BuildContext context,
+  WorkRepository repository,
+  DateTime day, {
+  DateTime? after,
+  DateTime Function() clock = DateTime.now,
+}) => showDialog<void>(
+  context: context,
+  builder: (_) => SessionDialog.add(
+    repository: repository,
+    day: day,
+    after: after,
+    clock: clock,
+  ),
+);
+
+/// Edits or adds one work session: its start and end time, picked on a
+/// clock.
+class SessionDialog extends StatefulWidget {
+  /// Fixes when [session] started and ended, or deletes it.
+  SessionDialog.edit({
     super.key,
     required this.repository,
-    required this.session,
-  });
+    required WorkSession this.session,
+    this.clock = DateTime.now,
+  }) : day = session.day,
+       after = null;
+
+  /// Adds a session on [day], starting at 08:00 or at [after].
+  SessionDialog.add({
+    super.key,
+    required this.repository,
+    required DateTime day,
+    this.after,
+    this.clock = DateTime.now,
+  }) : session = null,
+       day = dateOnly(day);
 
   final WorkRepository repository;
-  final WorkSession session;
+
+  /// The session being fixed; null when adding one.
+  final WorkSession? session;
+
+  /// The day the session counts toward: the day it starts.
+  final DateTime day;
+
+  /// When adding: where the day's last session ended, so the new one can
+  /// start there instead of overlapping it.
+  final DateTime? after;
+
+  /// Tells the current time. Tests pass a fixed one.
+  final DateTime Function() clock;
+
+  bool get isAdding => session == null;
 
   @override
-  State<EditSessionDialog> createState() => _EditSessionDialogState();
+  State<SessionDialog> createState() => _SessionDialogState();
 }
 
-class _EditSessionDialogState extends State<EditSessionDialog> {
-  // The times being edited. Null [_end] means still running.
-  late DateTime _start = widget.session.start;
-  late DateTime? _end = widget.session.end;
+class _SessionDialogState extends State<SessionDialog> {
+  // The times being chosen. A null [_end] means still running, which only a
+  // session being fixed can be.
+  late DateTime _start = switch ((widget.session, widget.after)) {
+    (final session?, _) => session.start,
+    (null, final after?) => after,
+    (null, null) => atTime(widget.day, 8, 0),
+  };
+  late DateTime? _end = switch ((widget.session, widget.after)) {
+    (final session?, _) => session.end,
+    (null, final after?) => after.add(const Duration(hours: 1)),
+    (null, null) => atTime(widget.day, 16, 0),
+  };
   String? _error;
 
   Future<void> _pickStart() async {
@@ -43,7 +106,7 @@ class _EditSessionDialogState extends State<EditSessionDialog> {
     );
     if (time == null) return; // Cancelled.
     setState(() {
-      _start = atTime(widget.session.day, time.hour, time.minute);
+      _start = atTime(widget.day, time.hour, time.minute);
       // Keep the end's clock time, but make sure it still comes after the start.
       if (_end case final end?) _end = nextAtTime(_start, end.hour, end.minute);
       _error = null;
@@ -53,7 +116,7 @@ class _EditSessionDialogState extends State<EditSessionDialog> {
   Future<void> _pickEnd() async {
     final time = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay.fromDateTime(_end ?? DateTime.now()),
+      initialTime: TimeOfDay.fromDateTime(_end ?? widget.clock()),
     );
     if (time == null) return;
     setState(() {
@@ -64,7 +127,7 @@ class _EditSessionDialogState extends State<EditSessionDialog> {
 
   Future<void> _save() async {
     // Time that hasn't happened yet can't have been worked.
-    if ((_end ?? _start).isAfter(DateTime.now())) {
+    if ((_end ?? _start).isAfter(widget.clock())) {
       setState(
         () => _error = _end == null
             ? 'Početak ne može biti u budućnosti.'
@@ -73,14 +136,18 @@ class _EditSessionDialogState extends State<EditSessionDialog> {
       return;
     }
     try {
-      await widget.repository.updateSession(
-        widget.session.id!,
-        start: _start,
-        end: _end,
-      );
+      if (widget.session case final session?) {
+        await widget.repository.updateSession(
+          session.id!,
+          start: _start,
+          end: _end,
+        );
+      } else {
+        await widget.repository.addSession(start: _start, end: _end!);
+      }
     } on OverlapException catch (e) {
       if (!mounted) return;
-      final message = overlapMessage(context, e.other, day: widget.session.day);
+      final message = overlapMessage(context, e.other, day: widget.day);
       setState(() => _error = message);
       return;
     }
@@ -107,7 +174,7 @@ class _EditSessionDialogState extends State<EditSessionDialog> {
       ),
     );
     if (sure != true) return;
-    await widget.repository.deleteSession(widget.session.id!);
+    await widget.repository.deleteSession(widget.session!.id!);
     if (mounted) Navigator.pop(context);
   }
 
@@ -117,14 +184,13 @@ class _EditSessionDialogState extends State<EditSessionDialog> {
     // Bigger than a tile's default trailing text, so the times read as
     // something to tap.
     final timeStyle = Theme.of(context).textTheme.titleMedium;
+    final date = MaterialLocalizations.of(context).formatMediumDate(widget.day);
     final end = _end;
     final days = end == null ? 0 : calendarDaysBetween(_start, end);
 
     return AlertDialog(
       scrollable: true,
-      title: Text(
-        MaterialLocalizations.of(context).formatMediumDate(widget.session.day),
-      ),
+      title: Text(widget.isAdding ? 'Novi zapis – $date' : date),
       content: Column(
         mainAxisSize: .min,
         children: [
@@ -146,7 +212,7 @@ class _EditSessionDialogState extends State<EditSessionDialog> {
             onTap: _pickEnd,
           ),
           Text(
-            'Ukupno: ${formatDuration((end ?? DateTime.now()).difference(_start))}',
+            'Ukupno: ${formatDuration((end ?? widget.clock()).difference(_start))}',
           ),
           if (_error case final error?)
             Padding(
@@ -156,24 +222,28 @@ class _EditSessionDialogState extends State<EditSessionDialog> {
         ],
       ),
       actions: [
-        TextButton(
-          onPressed: _delete,
-          style: TextButton.styleFrom(foregroundColor: colors.error),
-          child: const Text('Obriši'),
-        ),
+        if (!widget.isAdding)
+          TextButton(
+            onPressed: _delete,
+            style: TextButton.styleFrom(foregroundColor: colors.error),
+            child: const Text('Obriši'),
+          ),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Odustani'),
         ),
-        FilledButton(onPressed: _save, child: const Text('Spremi')),
+        FilledButton(
+          onPressed: _save,
+          child: Text(widget.isAdding ? 'Dodaj' : 'Spremi'),
+        ),
       ],
     );
   }
 }
 
-/// Says which session [other] a new or changed one would overlap, with its
-/// date too when it isn't on the same day as [day]: 'Preklapa se sa zapisom
-/// 08:00 – 12:00.'
+/// Says which session [other] a new or changed one on [day] would overlap,
+/// with its date when that's another day: 'Preklapa se sa zapisom 08:00 –
+/// 12:00.'
 String overlapMessage(
   BuildContext context,
   WorkSession other, {

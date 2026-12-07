@@ -41,8 +41,8 @@ Each layer only depends on the ones below it. `domain/` doesn't know about scree
 | File | What it's for |
 |---|---|
 | [home_screen.dart](../lib/ui/home_screen.dart) | The first screen: animation, balance, "Kolko još", quota, the Dolazak/Odlazak button and the forgotten-clock-out warning. |
-| [calendar_screen.dart](../lib/ui/calendar_screen.dart) | "Kalendar": a month grid with each day's kind and hours. Below it, the selected day: its sessions (tap to fix) and chips to mark it. Holding and dragging, or "Označi više dana", selects several days to mark at once. |
-| [edit_session_dialog.dart](../lib/ui/edit_session_dialog.dart) | The popup for fixing or deleting a session. |
+| [calendar_screen.dart](../lib/ui/calendar_screen.dart) | "Kalendar": a month grid with each day's kind and hours. Below it, the selected day: its sessions (tap to fix), "Dodaj zapis", and chips to mark it. Holding a day opens its hours; holding and dragging, or "Označi više dana", selects several days to mark at once. |
+| [session_dialog.dart](../lib/ui/session_dialog.dart) | The popup for a session: fixing or deleting one, or adding one by hand (start and end on a clock). |
 | [quota_dialog.dart](../lib/ui/quota_dialog.dart) | The popup for setting the monthly quota. |
 | [format.dart](../lib/ui/format.dart) | Turns numbers into text: `7h 05m`, `+4h 00m`, `7h30`, `08:00 – 16:30 (+1)`. It also reads what you type for the quota. |
 | [day_text.dart](../lib/ui/day_text.dart) | Words for days: the home screen's line about today ("Kolko još", "Danas je Božić"), day names like "Vikend", and Croatian plurals ("1 radni dan", "5 radnih dana"). |

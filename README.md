@@ -8,6 +8,10 @@ the device.
 
 - Mon–Fri expect 8h each; weekends expect nothing, so weekend work is all overtime.
 - Hours are flexible across days: a 12h Monday banks +4h, so Tuesday needs only 4h.
+- The balance is live: it shows where the month stands if you stop right now.
+  A workday morning starts 8h lower and climbs back as the hours come in, so
+  the number never jumps at midnight. "Kolko još" is how much more today brings
+  the balance back to zero.
 - A session counts on the day it started, even if it runs past midnight.
 - Days before your first clock-in don't count as missed.
 - Croatian public holidays expect no hours, including the ones that move with
@@ -22,6 +26,9 @@ the device.
 - On a day that expects no hours, the home screen names the day ("Danas je
   Božić", "Vikend je") instead of asking for hours.
 - The monthly quota can be changed at any time; a month without one uses the last one set.
+- Hours can be added by hand in Kalendar (hold a day, or "Dodaj zapis"), for a
+  forgotten clock-in or work from home. Sessions can't overlap, so no hour
+  counts twice; a running session overlaps everything after its start.
 
 ## Layout
 

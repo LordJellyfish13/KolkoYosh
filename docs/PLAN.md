@@ -132,14 +132,16 @@ Done in `calendar_screen.dart` (`_PeriodPanel`; the grid works out which day is 
 - [x] Tests
 
 ### 2.3 One dialog for adding and editing
-- [ ] Turn `EditSessionDialog` into a `SessionDialog` that edits an existing session or adds a new one for a given day (no delete button when adding).
-- [ ] Widget test for adding
+- [x] Turn `EditSessionDialog` into a `SessionDialog` that edits an existing session or adds a new one for a given day (no delete button when adding).
+- [x] Widget test for adding
 
-*You'll learn:* refactoring a widget to serve two cases without copy-pasting.
+Done in `session_dialog.dart` (`SessionDialog.edit` / `SessionDialog.add`). Adding starts at 08:00–16:00, or for an hour after the day's last session. Holding a day with one session opens it to fix; holding a day still to come only selects it.
+
+*You'll learn:* refactoring a widget to serve two cases without copy-pasting, named constructors, `git mv`, and switching on a record of two values.
 
 ### 2.4 Entering hours for a day
-- [ ] **Hold a day without dragging** opens its hours: add a session, or edit it if the day has one (holding and dragging still selects several days).
-- [ ] "Dodaj zapis" in the Kalendar day panel does the same
+- [x] **Hold a day without dragging** opens its hours: add a session, or edit it if the day has one (holding and dragging still selects several days).
+- [x] "Dodaj zapis" in the Kalendar day panel does the same
 - [ ] Maybe: a quick "Dodaj prekovremene" on the home screen for after-hours work
 
 ### 2.5 Past months
@@ -201,3 +203,4 @@ Done in `calendar_screen.dart` (`_PeriodPanel`; the grid works out which day is 
 | 2026-12-07 | Hold a day and let go = its hours; hold and drag = several days | Both gestures start with holding a day; what the finger does next tells them apart. |
 | 2026-12-07 | A running session overlaps everything after its start | It hasn't ended; adding hours "inside" it would count them twice. |
 | 2026-12-07 | Overlaps are checked in the repository, in the write's transaction | The database knows every session, and nothing can slip in between the check and the write. |
+| 2026-12-07 | Live balance: today's shortfall counts right away | Before, it only counted at midnight, so leaving early showed a balance that dropped overnight. Now the number is always "if I stop now". |
