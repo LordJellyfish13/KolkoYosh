@@ -43,3 +43,15 @@ String dayLabel(
   DayKind.dayOff =>
     rules.workdays.contains(day.weekday) ? 'Slobodan dan' : 'Vikend',
 };
+
+/// [count] workdays in Croatian, which picks one of three forms by the last
+/// digit, except for 11 to 14: '1 radni dan', '3 radna dana', '5 radnih
+/// dana', '12 radnih dana', '21 radni dan'.
+String workdaysText(int count) {
+  final lastDigit = count % 10;
+  final lastTwoDigits = count % 100;
+  final isTeen = lastTwoDigits >= 11 && lastTwoDigits <= 14;
+  if (lastDigit == 1 && !isTeen) return '$count radni dan';
+  if (lastDigit >= 2 && lastDigit <= 4 && !isTeen) return '$count radna dana';
+  return '$count radnih dana';
+}

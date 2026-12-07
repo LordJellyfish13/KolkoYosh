@@ -21,6 +21,16 @@ DateTime nextAtTime(DateTime after, int hour, int minute) {
       : atTime(nextDay(after), hour, minute);
 }
 
+/// Every day from [first] to [last], both included, at midnight: the days of
+/// a period the way people say it ("21 to 24 December" includes the 24th).
+/// Empty if [last] is before [first].
+List<DateTime> daysFromTo(DateTime first, DateTime last) {
+  final end = dateOnly(last);
+  return [
+    for (var day = dateOnly(first); !day.isAfter(end); day = nextDay(day)) day,
+  ];
+}
+
 /// How many calendar days [b] is after [a], ignoring the time of day.
 ///
 /// Compares the dates in UTC: two local midnights can be 23 or 25 hours apart

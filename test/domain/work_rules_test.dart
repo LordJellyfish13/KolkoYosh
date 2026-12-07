@@ -49,6 +49,33 @@ void main() {
     });
   });
 
+  group('workdaysIn', () {
+    test('skips weekends and public holidays', () {
+      // Mon 21 Dec to Sun 3 Jan: Christmas, Sveti Stjepan, New Year and two
+      // weekends fall inside.
+      expect(
+        rules.workdaysIn(
+          first: DateTime(2026, 12, 21),
+          last: DateTime(2027, 1, 3),
+        ),
+        [
+          for (final day in [21, 22, 23, 24, 28, 29, 30, 31])
+            DateTime(2026, 12, day),
+        ],
+      );
+    });
+
+    test('a weekend alone has no workdays', () {
+      expect(
+        rules.workdaysIn(
+          first: DateTime(2026, 12, 12),
+          last: DateTime(2026, 12, 13),
+        ),
+        isEmpty,
+      );
+    });
+  });
+
   test('Christmas week needs 32h, not 40h', () {
     // Mon 21 to Thu 24 December, 8h each, then Christmas off.
     final sessions = [

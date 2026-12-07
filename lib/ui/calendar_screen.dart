@@ -34,7 +34,19 @@ class _CalendarScreenState extends State<CalendarScreen> {
   static const _calculator = BalanceCalculator();
 
   late YearMonth _month;
+
+  /// The selected day; while choosing several days, where the period starts.
   late DateTime _selected;
+
+  /// While choosing several days: where the period ends, before or after
+  /// [_selected] and maybe in another month. Null when one day is selected.
+  DateTime? _periodEnd;
+
+  /// The period's first and last day, in order, whichever way it was chosen.
+  (DateTime, DateTime) get _period {
+    final end = _periodEnd ?? _selected;
+    return end.isBefore(_selected) ? (end, _selected) : (_selected, end);
+  }
 
   /// The shown month's sessions; null until they load.
   List<WorkSession>? _sessions;
@@ -62,8 +74,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
     super.dispose();
   }
 
-  /// Switches to [month], selecting today if it's in that month and the 1st
-  /// otherwise, and starts loading the month's sessions and day kinds.
+  /// Switches to [month] and starts loading its sessions and day kinds. It
+  /// selects today if it's in that month and the 1st otherwise, unless
+  /// several days are being chosen: a vacation can run into the next month.
   ///
   /// Only sets fields, so callers wrap it in setState (except initState,
   /// which runs before the first build anyway).
@@ -73,7 +86,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
     }
     final today = dateOnly(widget.clock());
     _month = month;
-    _selected = YearMonth.of(today) == month ? today : month.firstDay;
+    if (_periodEnd == null) {
+      _selected = YearMonth.of(today) == month ? today : month.firstDay;
+    }
     _sessions = null;
     _dayKinds = const {};
 
@@ -102,6 +117,61 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   /// Takes the selected day back to its default kind.
   Future<void> _unmark() => widget.repository.setDayKind(_selected, null);
+
+  /// A tap on a day: selects it, or while choosing several days, makes it
+  /// the period's other end.
+  void _tapDay(DateTime day) => setState(() {
+    if (_periodEnd == null) {
+      _selected = day;
+    } else {
+      _periodEnd = day;
+    }
+  });
+
+  /// Starts choosing several days from the selected one.
+  void _startPeriod() => setState(() => _periodEnd = _selected);
+
+  /// A long press on a day starts a period there; dragging moves its end.
+  void _startPeriodAt(DateTime day) => setState(() {
+    _selected = day;
+    _periodEnd = day;
+  });
+
+  void _dragPeriodTo(DateTime day) {
+    if (day != _periodEnd) setState(() => _periodEnd = day);
+  }
+
+  /// Leaves the period, back to one selected day: the one tapped last, which
+  /// is always in the shown month.
+  void _endPeriod() => setState(() {
+    _selected = _periodEnd ?? _selected;
+    _periodEnd = null;
+  });
+
+  /// Marks the period's workdays as [kind]; weekends and public holidays need
+  /// no vacation day. A null [kind] takes every day of the period back to
+  /// its default instead, weekends included.
+  Future<void> _markPeriod(DayKind? kind) async {
+    final (first, last) = _period;
+    final workdays = _calculator.rules.workdaysIn(first: first, last: last);
+    // Taken before the await: the screen may be gone after it.
+    final messenger = ScaffoldMessenger.of(context);
+    if (kind == null) {
+      await widget.repository.setDayKinds(daysFromTo(first, last), null);
+    } else {
+      await widget.repository.setDayKinds(workdays, kind);
+    }
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(switch (kind) {
+          null => 'Razdoblje je vraćeno na zadano.',
+          _ when workdays.isEmpty => 'U tom razdoblju nema radnih dana.',
+          _ => '${_kindName(kind)}: ${workdaysText(workdays.length)}',
+        }),
+      ),
+    );
+    if (mounted) _endPeriod();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -149,24 +219,40 @@ class _CalendarScreenState extends State<CalendarScreen> {
               _MonthGrid(
                 month: _month,
                 today: dateOnly(now),
-                selected: _selected,
+                selected: _periodEnd == null ? (_selected, _selected) : _period,
                 worked: _calculator.workedPerDay(sessions ?? const [], now),
                 kindOf: (day) => rules.kindOf(day, _dayKinds),
-                onSelect: (day) => setState(() => _selected = day),
+                onTap: _tapDay,
+                onLongPress: _startPeriodAt,
+                onDrag: _dragPeriodTo,
               ),
               const Divider(height: 32),
-              _DayPanel(
-                day: _selected,
-                label: dayLabel(_selected, _dayKinds, rules: rules),
-                kind: rules.kindOf(_selected, _dayKinds),
-                isMarked: _dayKinds.containsKey(_selected),
-                onMark: _mark,
-                onUnmark: _unmark,
-                sessions: sessions?.where((s) => s.day == _selected).toList(),
-                now: now,
-                onTap: (session) =>
-                    showEditSessionDialog(context, widget.repository, session),
-              ),
+              if (_periodEnd == null)
+                _DayPanel(
+                  day: _selected,
+                  label: dayLabel(_selected, _dayKinds, rules: rules),
+                  kind: rules.kindOf(_selected, _dayKinds),
+                  isMarked: _dayKinds.containsKey(_selected),
+                  onMark: _mark,
+                  onUnmark: _unmark,
+                  onMarkSeveral: _startPeriod,
+                  sessions: sessions?.where((s) => s.day == _selected).toList(),
+                  now: now,
+                  onTap: (session) => showEditSessionDialog(
+                    context,
+                    widget.repository,
+                    session,
+                  ),
+                )
+              else
+                _PeriodPanel(
+                  period: _period,
+                  workdays: rules
+                      .workdaysIn(first: _period.$1, last: _period.$2)
+                      .length,
+                  onMark: _markPeriod,
+                  onCancel: _endPeriod,
+                ),
             ],
           ),
         ),
@@ -263,7 +349,8 @@ class _WeekdayRow extends StatelessWidget {
   }
 }
 
-/// The days of [month] in rows of seven, each under its weekday.
+/// The days of [month] in rows of seven, each under its weekday. Tapping a
+/// day selects it; holding one and dragging selects several.
 class _MonthGrid extends StatelessWidget {
   const _MonthGrid({
     required this.month,
@@ -271,15 +358,23 @@ class _MonthGrid extends StatelessWidget {
     required this.selected,
     required this.worked,
     required this.kindOf,
-    required this.onSelect,
+    required this.onTap,
+    required this.onLongPress,
+    required this.onDrag,
   });
 
   final YearMonth month;
   final DateTime today;
-  final DateTime selected;
+
+  /// The first and last selected day: the same day when only one is.
+  final (DateTime, DateTime) selected;
   final Map<DateTime, Duration> worked;
   final DayKind Function(DateTime day) kindOf;
-  final ValueChanged<DateTime> onSelect;
+  final ValueChanged<DateTime> onTap;
+  final ValueChanged<DateTime> onLongPress;
+
+  /// The finger moved onto another day while holding.
+  final ValueChanged<DateTime> onDrag;
 
   @override
   Widget build(BuildContext context) {
@@ -290,32 +385,70 @@ class _MonthGrid extends StatelessWidget {
     // match firstDayOfWeekIndex. In Dart, % never gives a negative number:
     // -1 % 7 is 6.
     final blanks = (month.firstDay.weekday % 7 - firstDayOfWeek) % 7;
+    final (first, last) = selected;
 
-    return GridView.count(
-      crossAxisCount: 7,
-      // The grid sits inside the screen's scrolling list: it takes only the
-      // height its rows need, and leaves scrolling to the list.
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      // Without this, the grid would add the phone's safe-area padding (room
-      // for the home bar) below its last row; the screen handles that itself.
-      padding: .zero,
-      children: [
-        for (var i = 0; i < blanks; i++) const SizedBox.shrink(),
-        for (
-          var day = month.firstDay;
-          YearMonth.of(day) == month;
-          day = nextDay(day)
-        )
-          _DayCell(
-            day: day,
-            kind: kindOf(day),
-            worked: worked[day],
-            isToday: day == today,
-            isSelected: day == selected,
-            onTap: () => onSelect(day),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Every cell is a square, a seventh of the grid's width.
+        final width = constraints.maxWidth;
+        final cell = width / 7;
+
+        /// The day under [position] (measured from the grid's top left), or
+        /// null over an empty cell.
+        DateTime? dayAt(Offset position) {
+          if (position.dx < 0 || position.dy < 0 || position.dx >= width) {
+            return null;
+          }
+          final row = position.dy ~/ cell;
+          final column = position.dx ~/ cell;
+          final index = row * 7 + column - blanks;
+          final day = DateTime(month.year, month.month, index + 1);
+          return index >= 0 && YearMonth.of(day) == month ? day : null;
+        }
+
+        return GestureDetector(
+          // A long press wins over the list's scrolling once the finger has
+          // held still long enough; moving sooner scrolls as usual.
+          onLongPressStart: (details) {
+            final day = dayAt(details.localPosition);
+            if (day == null) return;
+            Feedback.forLongPress(context);
+            onLongPress(day);
+          },
+          onLongPressMoveUpdate: (details) {
+            final day = dayAt(details.localPosition);
+            if (day != null) onDrag(day);
+          },
+          child: GridView.count(
+            crossAxisCount: 7,
+            // The grid sits inside the screen's scrolling list: it takes only
+            // the height its rows need, and leaves scrolling to the list.
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            // Without this, the grid would add the phone's safe-area padding
+            // (room for the home bar) below its last row; the screen handles
+            // that itself.
+            padding: .zero,
+            children: [
+              for (var i = 0; i < blanks; i++) const SizedBox.shrink(),
+              for (
+                var day = month.firstDay;
+                YearMonth.of(day) == month;
+                day = nextDay(day)
+              )
+                _DayCell(
+                  day: day,
+                  kind: kindOf(day),
+                  worked: worked[day],
+                  isToday: day == today,
+                  isSelected: day == first || day == last,
+                  isInPeriod: day.isAfter(first) && day.isBefore(last),
+                  onTap: () => onTap(day),
+                ),
+            ],
           ),
-      ],
+        );
+      },
     );
   }
 }
@@ -328,6 +461,7 @@ class _DayCell extends StatelessWidget {
     required this.worked,
     required this.isToday,
     required this.isSelected,
+    required this.isInPeriod,
     required this.onTap,
   });
 
@@ -335,14 +469,23 @@ class _DayCell extends StatelessWidget {
   final DayKind kind;
   final Duration? worked;
   final bool isToday;
+
+  /// The selected day, or the first or last day of a selected period.
   final bool isSelected;
+
+  /// Between the first and last day of a selected period.
+  final bool isInPeriod;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final foreground = isSelected ? scheme.onPrimary : scheme.onSurface;
+    final (background, foreground) = isSelected
+        ? (scheme.primary, scheme.onPrimary)
+        : isInPeriod
+        ? (scheme.primaryContainer, scheme.onPrimaryContainer)
+        : (_kindColor(kind) ?? Colors.transparent, scheme.onSurface);
     final worked = this.worked;
 
     return Padding(
@@ -350,9 +493,7 @@ class _DayCell extends StatelessWidget {
       // Material gives the cell its colour and rounded shape; InkWell adds
       // the ripple when it's tapped, clipped to that shape.
       child: Material(
-        color: isSelected
-            ? scheme.primary
-            : _kindColor(kind) ?? Colors.transparent,
+        color: background,
         shape: RoundedRectangleBorder(
           borderRadius: .circular(8),
           side: isToday && !isSelected
@@ -456,6 +597,7 @@ class _DayPanel extends StatelessWidget {
     required this.isMarked,
     required this.onMark,
     required this.onUnmark,
+    required this.onMarkSeveral,
     required this.sessions,
     required this.now,
     required this.onTap,
@@ -471,6 +613,9 @@ class _DayPanel extends StatelessWidget {
   final bool isMarked;
   final ValueChanged<DayKind> onMark;
   final VoidCallback onUnmark;
+
+  /// Starts choosing several days, beginning with this one.
+  final VoidCallback onMarkSeveral;
 
   /// The day's sessions, oldest first; null while loading.
   final List<WorkSession>? sessions;
@@ -527,8 +672,26 @@ class _DayPanel extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: const .fromLTRB(16, 8, 16, 8),
+          padding: const .fromLTRB(16, 8, 16, 0),
           child: _DayKindPicker(selected: kind, onSelected: onMark),
+        ),
+        Padding(
+          padding: const .symmetric(horizontal: 8),
+          child: Align(
+            alignment: .centerLeft,
+            child: TextButton.icon(
+              onPressed: onMarkSeveral,
+              icon: const Icon(Icons.date_range),
+              label: const Text('Označi više dana'),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const .fromLTRB(16, 0, 16, 8),
+          child: Text(
+            'Ili drži dan u kalendaru i povuci prstom.',
+            style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
         ),
         if (sessions == null)
           const SizedBox.shrink()
@@ -550,6 +713,95 @@ class _DayPanel extends StatelessWidget {
               trailing: Text(formatDuration(session.durationAt(now))),
               onTap: () => onTap(session),
             ),
+      ],
+    );
+  }
+}
+
+/// Shown instead of the day panel while several days are selected: the
+/// period, how many workdays it has, and what to mark them as.
+class _PeriodPanel extends StatelessWidget {
+  const _PeriodPanel({
+    required this.period,
+    required this.workdays,
+    required this.onMark,
+    required this.onCancel,
+  });
+
+  /// The first and last day.
+  final (DateTime, DateTime) period;
+
+  /// How many of the period's days are workdays, the ones that get marked.
+  final int workdays;
+
+  /// Marks the workdays as the given kind, or with null, takes every day
+  /// back to its default.
+  final ValueChanged<DayKind?> onMark;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final localizations = MaterialLocalizations.of(context);
+    final (first, last) = period;
+    final from = localizations.formatMediumDate(first);
+    final to = localizations.formatMediumDate(last);
+
+    return Column(
+      crossAxisAlignment: .stretch,
+      children: [
+        Padding(
+          padding: const .symmetric(horizontal: 16),
+          child: Text(
+            first == last ? from : '$from – $to',
+            style: text.titleMedium,
+          ),
+        ),
+        Padding(
+          padding: const .symmetric(horizontal: 16),
+          child: Text(
+            first == last
+                ? 'Dodirni zadnji dan (može i u drugom mjesecu).'
+                : workdays == 0
+                ? 'Nema radnih dana: vikendi i praznici se preskaču.'
+                : '${workdaysText(workdays)}; vikendi i praznici se '
+                      'preskaču.',
+            style: text.bodyMedium?.copyWith(color: scheme.primary),
+          ),
+        ),
+        Padding(
+          padding: const .fromLTRB(16, 8, 16, 0),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final kind in const [
+                DayKind.vacation,
+                DayKind.sickLeave,
+                DayKind.dayOff,
+                DayKind.holiday,
+              ])
+                ActionChip(
+                  avatar: _KindDot(kind),
+                  label: Text(_kindName(kind)),
+                  onPressed: workdays == 0 ? null : () => onMark(kind),
+                ),
+            ],
+          ),
+        ),
+        // Side by side when they fit, one under the other when they don't.
+        OverflowBar(
+          alignment: .spaceBetween,
+          children: [
+            TextButton.icon(
+              onPressed: () => onMark(null),
+              icon: const Icon(Icons.undo),
+              label: const Text('Vrati na zadano'),
+            ),
+            TextButton(onPressed: onCancel, child: const Text('Odustani')),
+          ],
+        ),
       ],
     );
   }

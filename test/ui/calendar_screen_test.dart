@@ -219,4 +219,100 @@ void main() {
       expect(find.text('Stanje: +4h\u00A000m'), findsOneWidget);
     });
   });
+
+  group('marking several days', () {
+    /// Scrolls [finder] into view and taps it, as a user would.
+    Future<void> tapInView(WidgetTester tester, Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pump();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapDay(WidgetTester tester, int day) =>
+        tapInView(tester, find.text('$day'));
+
+    Future<void> markSeveral(WidgetTester tester) =>
+        tapInView(tester, find.text('Označi više dana'));
+
+    testWidgets('the button, then tapping the last day', (tester) async {
+      await repo.setDayKind(dec(22), DayKind.sickLeave);
+      await openCalendar(tester);
+      await tapDay(tester, 21);
+      await markSeveral(tester);
+      expect(find.textContaining('Dodirni zadnji dan'), findsOneWidget);
+
+      // Mon 21 to Thu 31: Christmas, Sveti Stjepan and a weekend are skipped.
+      await tapDay(tester, 31);
+      expect(find.textContaining('8 radnih dana'), findsOneWidget);
+
+      await tapInView(tester, find.widgetWithText(ActionChip, 'Godišnji'));
+      expect(find.text('Godišnji: 8 radnih dana'), findsOneWidget);
+      expect(await marked(tester), {
+        for (final day in [21, 22, 23, 24, 28, 29, 30, 31])
+          dec(day): DayKind.vacation,
+      });
+      // Back to one day: the one tapped last.
+      expect(find.text('Četvrtak, 31. prosinca 2026.'), findsOneWidget);
+    });
+
+    testWidgets('a period can run into the next month', (tester) async {
+      await openCalendar(tester);
+      await tapDay(tester, 28);
+      await markSeveral(tester);
+      await tapInView(tester, find.byIcon(Icons.chevron_right));
+      await tapDay(tester, 8);
+
+      // 28 Dec to 8 Jan: New Year, Sveta tri kralja and a weekend are off.
+      expect(find.textContaining('8 radnih dana'), findsOneWidget);
+      await tapInView(tester, find.widgetWithText(ActionChip, 'Godišnji'));
+      expect(await marked(tester), {
+        for (final day in [28, 29, 30, 31]) dec(day): DayKind.vacation,
+        for (final day in [4, 5, 7, 8])
+          DateTime(2027, 1, day): DayKind.vacation,
+      });
+    });
+
+    testWidgets('holding a day and dragging', (tester) async {
+      await openCalendar(tester);
+
+      final finger = await tester.startGesture(
+        tester.getCenter(find.text('21')),
+      );
+      // Held long enough to count as a long press.
+      await tester.pump(const Duration(milliseconds: 600));
+      await finger.moveTo(tester.getCenter(find.text('24')));
+      await tester.pump();
+      await finger.up();
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('4 radna dana'), findsOneWidget);
+    });
+
+    testWidgets('Odustani goes back to one day', (tester) async {
+      await openCalendar(tester);
+      await tapDay(tester, 21);
+      await markSeveral(tester);
+      await tapDay(tester, 25);
+
+      await tapInView(tester, find.text('Odustani'));
+      expect(find.text('Petak, 25. prosinca 2026.'), findsOneWidget);
+      expect(find.text('Označi više dana'), findsOneWidget);
+      expect(await marked(tester), isEmpty);
+    });
+
+    testWidgets('back to default clears every day of it', (tester) async {
+      await repo.setDayKind(dec(21), DayKind.vacation);
+      await repo.setDayKind(dec(27), DayKind.workday); // A worked Sunday.
+      await repo.setDayKind(dec(28), DayKind.vacation); // After the period.
+      await openCalendar(tester);
+      await tapDay(tester, 21);
+      await markSeveral(tester);
+      await tapDay(tester, 27);
+
+      await tapInView(tester, find.text('Vrati na zadano'));
+      expect(find.text('Razdoblje je vraćeno na zadano.'), findsOneWidget);
+      expect(await marked(tester), {dec(28): DayKind.vacation});
+    });
+  });
 }

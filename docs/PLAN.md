@@ -97,15 +97,20 @@ Done in `lib/ui/calendar_screen.dart`; the month's balance is `BalanceCalculator
 
 *You'll learn:* `ChoiceChip`, and how the screen updates by itself through the drift stream. Also: widget tests run on fake time (`tester.runAsync` for real waits), and `ensureVisible` needs a `pump` before tapping.
 
-### 1.6 Mark a vacation period
-- [ ] "Označi razdoblje": pick from–to dates (`showDateRangePicker`), then pick a kind.
-- [ ] Only workdays get marked: weekends and holidays are skipped, so the count of vacation days stays right.
+### 1.6 Mark several days at once
+- [x] Choose several days right in Kalendar: **"Označi više dana"**, then tap the last day (it can be in another month), or **hold a day and drag**.
+- [x] The panel shows the period, e.g. "21. pro – 31. pro · 8 radnih dana", with the kinds to apply and Odustani.
+- [x] Only workdays get marked: weekends and holidays are skipped, so the count of vacation days stays right.
+- [x] "Vrati na zadano" over a period clears every day of it (weekends included).
 
-*You'll learn:* date range pickers and the bulk method from 1.3.
+Done in `calendar_screen.dart` (`_PeriodPanel`; the grid works out which day is under the finger). `WorkRules.workdaysIn` picks the days, `workdaysText` says "1 radni dan / 3 radna dana / 5 radnih dana". A first version used Flutter's date-range picker from a top-bar icon; it was replaced because the icon was unclear and the picker was a second calendar on top of the first.
+
+*You'll learn:* inclusive vs. exclusive ranges, Croatian plurals, long-press and drag gestures, turning a finger position into a grid cell, and `OverflowBar`/`Expanded` so buttons and text never overflow.
 
 ### 1.7 Wrap up
 - [ ] Try it on the phone: mark Christmas week, check the balance
-- [ ] Update README ("How the balance works") and `PROJECT_GUIDE.md`
+- [x] Update README ("How the balance works") and `PROJECT_GUIDE.md`
+- [x] Fix: cancelling (or saving) the quota dialog threw "TextEditingController was used after being disposed". The dialog now owns its controller (`quota_dialog.dart`), says so when the input isn't a number, and shows "12,5" instead of "12.5".
 - [ ] Commit
 
 ---
@@ -131,8 +136,9 @@ Done in `lib/ui/calendar_screen.dart`; the month's balance is `BalanceCalculator
 
 *You'll learn:* refactoring a widget to serve two cases without copy-pasting.
 
-### 2.4 "Dodaj zapis" button
-- [ ] In the Kalendar day panel: adds a session to that day
+### 2.4 Entering hours for a day
+- [ ] **Hold a day without dragging** opens its hours: add a session, or edit it if the day has one (holding and dragging still selects several days).
+- [ ] "Dodaj zapis" in the Kalendar day panel does the same
 - [ ] Maybe: a quick "Dodaj prekovremene" on the home screen for after-hours work
 
 ### 2.5 Past months
@@ -190,3 +196,5 @@ Done in `lib/ui/calendar_screen.dart`; the month's balance is `BalanceCalculator
 | 2026-12-07 | Day off on overtime = leave it as a workday | The 8h then comes off the balance, as it should. |
 | 2026-12-07 | Choosing a day's default kind removes its mark | No marks that change nothing; "Vrati na zadano" only shows when it means something. |
 | 2026-12-07 | The kind chips replace the colour legend | Each chip has the day's colour dot, so a separate legend only repeated them. |
+| 2026-12-07 | Several days are chosen in Kalendar itself: a button then a tap, or hold and drag | The top-bar icon was unclear, and the range picker was a second calendar. |
+| 2026-12-07 | Hold a day and let go = its hours; hold and drag = several days | Both gestures start with holding a day; what the finger does next tells them apart. |

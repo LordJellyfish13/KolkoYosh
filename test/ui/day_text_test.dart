@@ -111,4 +111,24 @@ void main() {
       );
     });
   });
+
+  test('workdaysText uses the right Croatian plural', () {
+    final expected = {
+      0: '0 radnih dana',
+      1: '1 radni dan',
+      2: '2 radna dana',
+      4: '4 radna dana',
+      5: '5 radnih dana',
+      11: '11 radnih dana',
+      12: '12 radnih dana',
+      14: '14 radnih dana',
+      21: '21 radni dan',
+      22: '22 radna dana',
+      25: '25 radnih dana',
+      111: '111 radnih dana',
+    };
+    for (final MapEntry(key: count, value: text) in expected.entries) {
+      expect(workdaysText(count), text);
+    }
+  });
 }

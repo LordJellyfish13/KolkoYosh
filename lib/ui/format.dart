@@ -32,6 +32,13 @@ Duration? parseHours(String input) {
   return Duration(minutes: (hours * 60).round());
 }
 
+/// [d] in hours the way a user would type them, with a decimal comma and no
+/// needless zeros: '10', '12,5', '12,33'. [parseHours] reads it back.
+String formatHoursInput(Duration d) => (d.inMinutes / 60)
+    .toStringAsFixed(2)
+    .replaceFirst(RegExp(r'\.?0+$'), '')
+    .replaceAll('.', ',');
+
 /// [t]'s time of day the way the app's language writes it, like '16:30'.
 String formatClock(BuildContext context, DateTime t) =>
     TimeOfDay.fromDateTime(t).format(context);

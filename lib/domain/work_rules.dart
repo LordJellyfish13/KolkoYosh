@@ -54,6 +54,17 @@ class WorkRules {
       ? DayKind.workday
       : DayKind.dayOff;
 
+  /// The days from [first] to [last], both included, that are workdays unless
+  /// marked otherwise: the days a vacation over that period uses up.
+  /// Weekends and public holidays are left out.
+  List<DateTime> workdaysIn({
+    required DateTime first,
+    required DateTime last,
+  }) => [
+    for (final day in daysFromTo(first, last))
+      if (defaultKindOf(day) == DayKind.workday) day,
+  ];
+
   /// The time [day] expects: [dailyTarget] on a workday, otherwise nothing.
   Duration expectedOn(DateTime day, Map<DateTime, DayKind> overrides) =>
       kindOf(day, overrides) == DayKind.workday ? dailyTarget : Duration.zero;

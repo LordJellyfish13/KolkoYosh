@@ -2,6 +2,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kolko_yosh/ui/format.dart';
 
 void main() {
+  test('formatHoursInput writes hours as a user would type them', () {
+    expect(formatHoursInput(const Duration(hours: 10)), '10');
+    expect(formatHoursInput(const Duration(hours: 100)), '100');
+    expect(formatHoursInput(const Duration(hours: 12, minutes: 30)), '12,5');
+    expect(formatHoursInput(const Duration(hours: 12, minutes: 20)), '12,33');
+    expect(formatHoursInput(Duration.zero), '0');
+  });
+
+  test('parseHours reads back what formatHoursInput writes', () {
+    for (final minutes in [0, 30, 60, 600, 740, 750, 6000]) {
+      final quota = Duration(minutes: minutes);
+      expect(parseHours(formatHoursInput(quota)), quota, reason: '$minutes');
+    }
+  });
+
   test('formatHoursShort', () {
     expect(formatHoursShort(const Duration(hours: 8)), '8h');
     expect(formatHoursShort(const Duration(hours: 7, minutes: 30)), '7h30');

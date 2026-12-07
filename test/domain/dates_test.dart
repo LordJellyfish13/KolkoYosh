@@ -79,4 +79,34 @@ void main() {
       expect(december.next.firstDay, DateTime(2027, 1, 1));
     });
   });
+
+  group('daysFromTo', () {
+    test('includes both the first and the last day', () {
+      expect(daysFromTo(DateTime(2026, 12, 30), DateTime(2027, 1, 2)), [
+        DateTime(2026, 12, 30),
+        DateTime(2026, 12, 31),
+        DateTime(2027, 1, 1),
+        DateTime(2027, 1, 2),
+      ]);
+    });
+
+    test('ignores the time of day', () {
+      expect(daysFromTo(DateTime(2026, 12, 7, 18), DateTime(2026, 12, 7, 9)), [
+        DateTime(2026, 12, 7),
+      ]);
+    });
+
+    test('is empty when the last day comes first', () {
+      expect(daysFromTo(DateTime(2026, 12, 8), DateTime(2026, 12, 7)), isEmpty);
+    });
+
+    test('steps across a daylight-saving change', () {
+      // The clocks go forward on 28 March 2027.
+      expect(daysFromTo(DateTime(2027, 3, 27), DateTime(2027, 3, 29)), [
+        DateTime(2027, 3, 27),
+        DateTime(2027, 3, 28),
+        DateTime(2027, 3, 29),
+      ]);
+    });
+  });
 }

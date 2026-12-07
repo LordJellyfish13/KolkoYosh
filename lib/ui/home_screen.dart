@@ -11,6 +11,7 @@ import 'calendar_screen.dart';
 import 'day_text.dart';
 import 'edit_session_dialog.dart';
 import 'format.dart';
+import 'quota_dialog.dart';
 import 'scene/office_scene.dart';
 import 'scene/scene_script.dart';
 
@@ -101,34 +102,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _editQuota() async {
-    final controller = TextEditingController(
-      text: _quota == null ? '' : (_quota!.inMinutes / 60).toString(),
-    );
-    final hours = await showDialog<Duration>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Kvota za mjesec'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: const .numberWithOptions(decimal: true),
-          decoration: const InputDecoration(suffixText: 'h'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Odustani'),
-          ),
-          TextButton(
-            onPressed: () =>
-                Navigator.pop(context, parseHours(controller.text)),
-            child: const Text('Spremi'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (hours != null) await widget.repository.setQuota(_month, hours);
+    final quota = await showQuotaDialog(context, current: _quota);
+    if (quota != null) await widget.repository.setQuota(_month, quota);
   }
 
   @override

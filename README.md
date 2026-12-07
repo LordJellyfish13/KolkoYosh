@@ -10,7 +10,17 @@ the device.
 - Hours are flexible across days: a 12h Monday banks +4h, so Tuesday needs only 4h.
 - A session counts on the day it started, even if it runs past midnight.
 - Days before your first clock-in don't count as missed.
-- Holidays, vacation and sick days can be marked so they expect no hours.
+- Croatian public holidays expect no hours, including the ones that move with
+  Easter (Uskrsni ponedjeljak, Tijelovo). A holiday on a weekend gets no
+  replacement day.
+- In Kalendar, any day can be marked as a workday, day off, holiday, vacation or
+  sick day. A marked day beats a public holiday, so a holiday you worked can be
+  marked as a workday.
+- Several days can be marked at once ("Označi više dana", or hold a day and
+  drag). Only workdays get marked, so a vacation counts only the days it uses.
+- A day off taken on overtime stays a workday: its 8h come off the balance.
+- On a day that expects no hours, the home screen names the day ("Danas je
+  Božić", "Vikend je") instead of asking for hours.
 - The monthly quota can be changed at any time; a month without one uses the last one set.
 
 ## Layout
