@@ -62,10 +62,12 @@ The app uses short names ("Dan pobjede", "Dan sjećanja") so they fit on screen.
 *You'll learn:* functions as values (passing the holiday lookup into `WorkRules`), algorithms on dates, writing tests from known answers.
 
 ### 1.2 Home screen knows what today is
-- [ ] On a holiday, vacation or sick day, show its name ("Danas je Božić", "Godišnji odmor") instead of "Kolko još".
-- [ ] On days that expect no hours (weekends too), don't nag. Today a Saturday with −5h says "Kolko još: 5h".
+- [x] On a holiday, vacation or sick day, show its name ("Danas je Božić", "Godišnji odmor") instead of "Kolko još".
+- [x] On days that expect no hours (weekends too), don't nag. Today a Saturday with −5h says "Kolko još: 5h".
 
-*You'll learn:* small UI changes driven by the rules, and testing a widget for different days.
+Done in `lib/ui/day_text.dart` (`todayHeadline`), tested in `test/ui/day_text_test.dart`.
+
+*You'll learn:* switch expressions, and how Dart checks that every `DayKind` is handled; keeping decisions out of widgets so they're easy to test.
 
 ### 1.3 Repository: months and ranges
 - [ ] `watchSessionsBetween(from, until)` and `watchDayKindsBetween(from, until)`, so any month can be shown, not just the current one

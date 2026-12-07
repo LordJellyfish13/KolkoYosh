@@ -7,6 +7,7 @@ import '../domain/balance.dart';
 import '../domain/dates.dart';
 import '../domain/work_rules.dart';
 import '../domain/work_session.dart';
+import 'day_text.dart';
 import 'edit_session_dialog.dart';
 import 'format.dart';
 import 'history_screen.dart';
@@ -212,10 +213,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 16),
                 Text('Danas odrađeno: ${formatDuration(snapshot.workedToday)}'),
                 Text(
-                  snapshot.remainingToday == Duration.zero
-                      ? 'Za danas si gotov ✓'
-                      : 'Kolko još: ${formatDuration(snapshot.remainingToday)}',
+                  todayHeadline(
+                    today: now,
+                    overrides: _dayKinds,
+                    remaining: snapshot.remainingToday,
+                    rules: _calculator.rules,
+                  ),
                   style: text.titleLarge,
+                  textAlign: .center,
                 ),
                 TextButton(
                   onPressed: _editQuota,
