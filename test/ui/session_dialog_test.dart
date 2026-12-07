@@ -27,13 +27,21 @@ void main() {
 
   /// Saves a session straight into the database, past the repository's
   /// checks: like one saved before overlaps were checked.
-  Future<WorkSession> saved(DateTime start, DateTime end) async {
+  Future<WorkSession> saved(
+    DateTime start,
+    DateTime end, {
+    String? note,
+  }) async {
     final id = await db
         .into(db.workSessions)
         .insert(
-          WorkSessionsCompanion.insert(startedAt: start, endedAt: Value(end)),
+          WorkSessionsCompanion.insert(
+            startedAt: start,
+            endedAt: Value(end),
+            note: Value(note),
+          ),
         );
-    return WorkSession(id: id, start: start, end: end);
+    return WorkSession(id: id, start: start, end: end, note: note);
   }
 
   /// Opens a dialog with [show], from a button in an app set up like the
@@ -81,6 +89,28 @@ void main() {
     return [for (final s in sessions!) (s.start, s.end)];
   }
 
+  /// The notes of the sessions in the database.
+  Future<List<String?>> notes(WidgetTester tester) async {
+    final sessions = await tester.runAsync(
+      () => repo.watchSessionsSince(DateTime(2026)).first,
+    );
+    return [for (final s in sessions!) s.note];
+  }
+
+  Finder noteField() => find.widgetWithText(TextField, 'Bilješka');
+
+  testWidgets('shows the session\'s note, and saves a new one', (tester) async {
+    final session = await saved(nov(30, 8), nov(30, 16), note: 'od kuće');
+    await openDialog(tester, session);
+    expect(find.widgetWithText(TextField, 'od kuće'), findsOneWidget);
+
+    await tester.enterText(noteField(), 'teren');
+    await tester.tap(find.text('Spremi'));
+    await tester.pumpAndSettle();
+
+    expect(await notes(tester), ['teren']);
+  });
+
   testWidgets('says which session a change would overlap', (tester) async {
     await saved(nov(30, 8), nov(30, 12));
     final afternoon = await saved(nov(30, 11), nov(30, 13));
@@ -124,6 +154,15 @@ void main() {
 
       expect(find.byType(SessionDialog), findsNothing);
       expect(await stored(tester), [(nov(30, 8), nov(30, 16))]);
+    });
+
+    testWidgets('keeps a note', (tester) async {
+      await openAdd(tester, DateTime(2026, 11, 30));
+      await tester.enterText(noteField(), 'vikend dežurstvo');
+      await tester.tap(find.text('Dodaj'));
+      await tester.pumpAndSettle();
+
+      expect(await notes(tester), ['vikend dežurstvo']);
     });
 
     testWidgets('starts where the day\'s last session ended', (tester) async {

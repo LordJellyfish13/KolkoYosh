@@ -32,7 +32,7 @@ Each layer only depends on the ones below it. `domain/` doesn't know about scree
 
 | File | What it's for |
 |---|---|
-| [database.dart](../lib/data/database.dart) | Defines the 4 database tables: work sessions, day overrides (holiday etc.), monthly quotas and settings (single values like the day you started tracking). Also the **migration**: how an older database is brought up to date (see "Changing the database" below). |
+| [database.dart](../lib/data/database.dart) | Defines the 4 database tables: work sessions (with an optional note), day overrides (holiday etc.), monthly quotas and settings (single values like the day you started tracking). Also the **migration**: how an older database is brought up to date (see "Changing the database" below). |
 | [database.g.dart](../lib/data/database.g.dart) | **Generated, don't edit.** The `.g.` means a tool wrote it: drift reads `database.dart` and produces this code for you. Rebuild it with `dart run build_runner build` after changing tables. |
 | [database.steps.dart](../lib/data/database.steps.dart) | **Generated, don't edit.** Each old schema version, so every migration step sees the tables as they were then. Written by `make-migrations`. |
 | [work_repository.dart](../lib/data/work_repository.dart) | The **only** way the UI talks to the database: `clockIn()`, `clockOut()`, `addSession()`, `updateSession()`, `setQuota()`, `trackingStart()`, and the `watch...()` streams that update the screen whenever data changes. |

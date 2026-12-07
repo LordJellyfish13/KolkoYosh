@@ -15,6 +15,9 @@ class WorkSessions extends Table {
 
   /// Null while the session is running.
   DateTimeColumn get endedAt => dateTime().nullable()();
+
+  /// What the user wrote about it, like 'od kuće'; null if nothing.
+  TextColumn get note => text().nullable()();
 }
 
 /// Days whose kind differs from the weekday default: a holiday, vacation, a
@@ -71,7 +74,7 @@ class AppDatabase extends _$AppDatabase {
   /// Bump this with every change to the tables, then run
   /// `dart run drift_dev make-migrations` and write the new step below.
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   /// How a database made by an older version of the app gets to this one:
   /// one step per version, each seeing the tables as they were then, so a
@@ -93,6 +96,10 @@ class AppDatabase extends _$AppDatabase {
             [trackingStartKey, dayKey(first)],
           );
         }
+      },
+      // Notes on sessions. Existing sessions get none.
+      from2To3: (m, schema) async {
+        await m.addColumn(schema.workSessions, schema.workSessions.note);
       },
     ),
   );

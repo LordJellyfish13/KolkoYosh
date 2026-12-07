@@ -44,8 +44,17 @@ class $WorkSessionsTable extends WorkSessions
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
   @override
-  List<GeneratedColumn> get $columns => [id, startedAt, endedAt];
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+    'note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, startedAt, endedAt, note];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -75,6 +84,12 @@ class $WorkSessionsTable extends WorkSessions
         endedAt.isAcceptableOrUnknown(data['ended_at']!, _endedAtMeta),
       );
     }
+    if (data.containsKey('note')) {
+      context.handle(
+        _noteMeta,
+        note.isAcceptableOrUnknown(data['note']!, _noteMeta),
+      );
+    }
     return context;
   }
 
@@ -96,6 +111,10 @@ class $WorkSessionsTable extends WorkSessions
         DriftSqlType.dateTime,
         data['${effectivePrefix}ended_at'],
       ),
+      note: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note'],
+      ),
     );
   }
 
@@ -111,10 +130,14 @@ class WorkSessionRow extends DataClass implements Insertable<WorkSessionRow> {
 
   /// Null while the session is running.
   final DateTime? endedAt;
+
+  /// What the user wrote about it, like 'od kuće'; null if nothing.
+  final String? note;
   const WorkSessionRow({
     required this.id,
     required this.startedAt,
     this.endedAt,
+    this.note,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -123,6 +146,9 @@ class WorkSessionRow extends DataClass implements Insertable<WorkSessionRow> {
     map['started_at'] = Variable<DateTime>(startedAt);
     if (!nullToAbsent || endedAt != null) {
       map['ended_at'] = Variable<DateTime>(endedAt);
+    }
+    if (!nullToAbsent || note != null) {
+      map['note'] = Variable<String>(note);
     }
     return map;
   }
@@ -134,6 +160,7 @@ class WorkSessionRow extends DataClass implements Insertable<WorkSessionRow> {
       endedAt: endedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(endedAt),
+      note: note == null && nullToAbsent ? const Value.absent() : Value(note),
     );
   }
 
@@ -146,6 +173,7 @@ class WorkSessionRow extends DataClass implements Insertable<WorkSessionRow> {
       id: serializer.fromJson<int>(json['id']),
       startedAt: serializer.fromJson<DateTime>(json['startedAt']),
       endedAt: serializer.fromJson<DateTime?>(json['endedAt']),
+      note: serializer.fromJson<String?>(json['note']),
     );
   }
   @override
@@ -155,6 +183,7 @@ class WorkSessionRow extends DataClass implements Insertable<WorkSessionRow> {
       'id': serializer.toJson<int>(id),
       'startedAt': serializer.toJson<DateTime>(startedAt),
       'endedAt': serializer.toJson<DateTime?>(endedAt),
+      'note': serializer.toJson<String?>(note),
     };
   }
 
@@ -162,16 +191,19 @@ class WorkSessionRow extends DataClass implements Insertable<WorkSessionRow> {
     int? id,
     DateTime? startedAt,
     Value<DateTime?> endedAt = const Value.absent(),
+    Value<String?> note = const Value.absent(),
   }) => WorkSessionRow(
     id: id ?? this.id,
     startedAt: startedAt ?? this.startedAt,
     endedAt: endedAt.present ? endedAt.value : this.endedAt,
+    note: note.present ? note.value : this.note,
   );
   WorkSessionRow copyWithCompanion(WorkSessionsCompanion data) {
     return WorkSessionRow(
       id: data.id.present ? data.id.value : this.id,
       startedAt: data.startedAt.present ? data.startedAt.value : this.startedAt,
       endedAt: data.endedAt.present ? data.endedAt.value : this.endedAt,
+      note: data.note.present ? data.note.value : this.note,
     );
   }
 
@@ -180,45 +212,52 @@ class WorkSessionRow extends DataClass implements Insertable<WorkSessionRow> {
     return (StringBuffer('WorkSessionRow(')
           ..write('id: $id, ')
           ..write('startedAt: $startedAt, ')
-          ..write('endedAt: $endedAt')
+          ..write('endedAt: $endedAt, ')
+          ..write('note: $note')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, startedAt, endedAt);
+  int get hashCode => Object.hash(id, startedAt, endedAt, note);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is WorkSessionRow &&
           other.id == this.id &&
           other.startedAt == this.startedAt &&
-          other.endedAt == this.endedAt);
+          other.endedAt == this.endedAt &&
+          other.note == this.note);
 }
 
 class WorkSessionsCompanion extends UpdateCompanion<WorkSessionRow> {
   final Value<int> id;
   final Value<DateTime> startedAt;
   final Value<DateTime?> endedAt;
+  final Value<String?> note;
   const WorkSessionsCompanion({
     this.id = const Value.absent(),
     this.startedAt = const Value.absent(),
     this.endedAt = const Value.absent(),
+    this.note = const Value.absent(),
   });
   WorkSessionsCompanion.insert({
     this.id = const Value.absent(),
     required DateTime startedAt,
     this.endedAt = const Value.absent(),
+    this.note = const Value.absent(),
   }) : startedAt = Value(startedAt);
   static Insertable<WorkSessionRow> custom({
     Expression<int>? id,
     Expression<DateTime>? startedAt,
     Expression<DateTime>? endedAt,
+    Expression<String>? note,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (startedAt != null) 'started_at': startedAt,
       if (endedAt != null) 'ended_at': endedAt,
+      if (note != null) 'note': note,
     });
   }
 
@@ -226,11 +265,13 @@ class WorkSessionsCompanion extends UpdateCompanion<WorkSessionRow> {
     Value<int>? id,
     Value<DateTime>? startedAt,
     Value<DateTime?>? endedAt,
+    Value<String?>? note,
   }) {
     return WorkSessionsCompanion(
       id: id ?? this.id,
       startedAt: startedAt ?? this.startedAt,
       endedAt: endedAt ?? this.endedAt,
+      note: note ?? this.note,
     );
   }
 
@@ -246,6 +287,9 @@ class WorkSessionsCompanion extends UpdateCompanion<WorkSessionRow> {
     if (endedAt.present) {
       map['ended_at'] = Variable<DateTime>(endedAt.value);
     }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
     return map;
   }
 
@@ -254,7 +298,8 @@ class WorkSessionsCompanion extends UpdateCompanion<WorkSessionRow> {
     return (StringBuffer('WorkSessionsCompanion(')
           ..write('id: $id, ')
           ..write('startedAt: $startedAt, ')
-          ..write('endedAt: $endedAt')
+          ..write('endedAt: $endedAt, ')
+          ..write('note: $note')
           ..write(')'))
         .toString();
   }
@@ -971,12 +1016,14 @@ typedef $$WorkSessionsTableCreateCompanionBuilder =
       Value<int> id,
       required DateTime startedAt,
       Value<DateTime?> endedAt,
+      Value<String?> note,
     });
 typedef $$WorkSessionsTableUpdateCompanionBuilder =
     WorkSessionsCompanion Function({
       Value<int> id,
       Value<DateTime> startedAt,
       Value<DateTime?> endedAt,
+      Value<String?> note,
     });
 
 class $$WorkSessionsTableFilterComposer
@@ -1000,6 +1047,11 @@ class $$WorkSessionsTableFilterComposer
 
   ColumnFilters<DateTime> get endedAt => $composableBuilder(
     column: $table.endedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get note => $composableBuilder(
+    column: $table.note,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -1027,6 +1079,11 @@ class $$WorkSessionsTableOrderingComposer
     column: $table.endedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$WorkSessionsTableAnnotationComposer
@@ -1046,6 +1103,9 @@ class $$WorkSessionsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get endedAt =>
       $composableBuilder(column: $table.endedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
 }
 
 class $$WorkSessionsTableTableManager
@@ -1082,20 +1142,24 @@ class $$WorkSessionsTableTableManager
                 Value<int> id = const Value.absent(),
                 Value<DateTime> startedAt = const Value.absent(),
                 Value<DateTime?> endedAt = const Value.absent(),
+                Value<String?> note = const Value.absent(),
               }) => WorkSessionsCompanion(
                 id: id,
                 startedAt: startedAt,
                 endedAt: endedAt,
+                note: note,
               ),
           createCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
                 required DateTime startedAt,
                 Value<DateTime?> endedAt = const Value.absent(),
+                Value<String?> note = const Value.absent(),
               }) => WorkSessionsCompanion.insert(
                 id: id,
                 startedAt: startedAt,
                 endedAt: endedAt,
+                note: note,
               ),
           withReferenceMapper: (p0) => p0
               .map(

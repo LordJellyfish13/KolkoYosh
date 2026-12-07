@@ -168,14 +168,24 @@ void main() {
       await repo.clockIn(nine);
       await repo.clockOut(nextMorning);
 
-      await repo.updateSession(await onlySessionId(), start: nine, end: five);
+      await repo.updateSession(
+        await onlySessionId(),
+        start: nine,
+        end: five,
+        note: null,
+      );
       expect(await onlySession(), (start: nine, end: five));
     });
 
     test('the running session can start earlier and keep running', () async {
       await repo.clockIn(DateTime(2026, 12, 7, 10));
 
-      await repo.updateSession(await onlySessionId(), start: nine, end: null);
+      await repo.updateSession(
+        await onlySessionId(),
+        start: nine,
+        end: null,
+        note: null,
+      );
       expect(await onlySession(), (start: nine, end: null));
       expect((await repo.watchRunningSession().first)?.start, nine);
     });
@@ -186,11 +196,11 @@ void main() {
       final id = await onlySessionId();
 
       expect(
-        repo.updateSession(id, start: five, end: nine),
+        repo.updateSession(id, start: five, end: nine, note: null),
         throwsArgumentError,
       );
       expect(
-        repo.updateSession(id, start: five, end: five),
+        repo.updateSession(id, start: five, end: five, note: null),
         throwsArgumentError,
       );
     });
@@ -200,7 +210,12 @@ void main() {
       await repo.clockOut(five);
 
       expect(
-        repo.updateSession(await onlySessionId(), start: nine, end: null),
+        repo.updateSession(
+          await onlySessionId(),
+          start: nine,
+          end: null,
+          note: null,
+        ),
         throwsArgumentError,
       );
     });
@@ -211,6 +226,39 @@ void main() {
 
       expect(await repo.watchRunningSession().first, isNull);
       expect(await repo.watchSessionsSince(DateTime(2026, 12)).first, isEmpty);
+    });
+  });
+
+  group('notes', () {
+    DateTime at(int hour) => DateTime(2026, 12, 7, hour);
+
+    Future<String?> note() async =>
+        (await repo.watchSessionsSince(DateTime(2026, 12)).first).single.note;
+
+    test('a session can have one, without spaces around it', () async {
+      await repo.addSession(start: at(8), end: at(12), note: '  od kuće ');
+      expect(await note(), 'od kuće');
+    });
+
+    test('a blank one is no note', () async {
+      await repo.addSession(start: at(8), end: at(12), note: '   ');
+      expect(await note(), isNull);
+    });
+
+    test('a clocked session has none', () async {
+      await repo.clockIn(at(8));
+      expect(await note(), isNull);
+    });
+
+    test('fixing a session changes or removes it', () async {
+      await repo.addSession(start: at(8), end: at(12), note: 'od kuće');
+      final id = (await repo.watchSessionsSince(at(0)).first).single.id!;
+
+      await repo.updateSession(id, start: at(8), end: at(12), note: 'teren');
+      expect(await note(), 'teren');
+
+      await repo.updateSession(id, start: at(8), end: at(12), note: null);
+      expect(await note(), isNull);
     });
   });
 
@@ -288,11 +336,16 @@ void main() {
       final afternoon = await idOfSessionAt(13);
 
       expect(
-        repo.updateSession(afternoon, start: at(11), end: at(17)),
+        repo.updateSession(afternoon, start: at(11), end: at(17), note: null),
         throwsA(isA<OverlapException>()),
       );
       // Up to where the morning ends is fine.
-      await repo.updateSession(afternoon, start: at(12), end: at(17));
+      await repo.updateSession(
+        afternoon,
+        start: at(12),
+        end: at(17),
+        note: null,
+      );
     });
 
     test('a session does not overlap itself', () async {
@@ -301,6 +354,7 @@ void main() {
         await idOfSessionAt(9),
         start: at(9),
         end: at(18),
+        note: null,
       );
     });
 
@@ -309,7 +363,12 @@ void main() {
       await repo.clockIn(at(13));
 
       expect(
-        repo.updateSession(await idOfSessionAt(13), start: at(11), end: null),
+        repo.updateSession(
+          await idOfSessionAt(13),
+          start: at(11),
+          end: null,
+          note: null,
+        ),
         throwsA(isA<OverlapException>()),
       );
     });

@@ -39,53 +39,99 @@ void main() {
     }
   });
 
-  group('from v1 to v2', () {
-    /// Fills a version 1 database with [sessions], upgrades it to version 2
-    /// the way the app would, and checks the tables came out right.
-    Future<AppDatabase> upgrade(List<v1.WorkSessionsData> sessions) async {
-      final schema = await verifier.schemaAt(1);
-      final oldDb = v1.DatabaseAtV1(schema.newConnection());
-      await oldDb.batch(
-        (batch) => batch.insertAll(oldDb.workSessions, sessions),
-      );
-      await oldDb.close();
+  /// Fills version [from] of the database with [fill], then opens it as the
+  /// app does, which upgrades it to the newest version, and checks the
+  /// tables came out right.
+  Future<AppDatabase> upgradeFrom<Old extends GeneratedDatabase>(
+    int from,
+    Old Function(QueryExecutor) openOld,
+    Future<void> Function(Old db) fill,
+  ) async {
+    final schema = await verifier.schemaAt(from);
+    final oldDb = openOld(schema.newConnection());
+    await fill(oldDb);
+    await oldDb.close();
 
-      final db = AppDatabase(schema.newConnection());
-      await verifier.migrateAndValidate(db, 2);
-      addTearDown(db.close);
-      return db;
-    }
+    final db = AppDatabase(schema.newConnection());
+    await verifier.migrateAndValidate(db, db.schemaVersion);
+    addTearDown(db.close);
+    return db;
+  }
 
-    // Version 1 stored times as seconds since 1970, as drift does by default.
-    int seconds(DateTime t) => t.millisecondsSinceEpoch ~/ 1000;
+  // Versions 1 and 2 stored times as seconds since 1970, drift's default.
+  int seconds(DateTime t) => t.millisecondsSinceEpoch ~/ 1000;
 
+  group('from v1 (before the tracking start and notes)', () {
     test('tracking starts on the day of the first session', () async {
-      final db = await upgrade([
-        v1.WorkSessionsData(
-          id: 1,
-          startedAt: seconds(DateTime(2026, 12, 7, 8)),
-          endedAt: seconds(DateTime(2026, 12, 7, 12)),
-        ),
-        // Added later, but it started earlier.
-        v1.WorkSessionsData(
-          id: 2,
-          startedAt: seconds(DateTime(2026, 12, 6, 10)),
-          endedAt: seconds(DateTime(2026, 12, 6, 19)),
-        ),
-      ]);
+      final db = await upgradeFrom(1, v1.DatabaseAtV1.new, (old) {
+        return old.batch(
+          (batch) => batch.insertAll(old.workSessions, [
+            v1.WorkSessionsData(
+              id: 1,
+              startedAt: seconds(DateTime(2026, 12, 7, 8)),
+              endedAt: seconds(DateTime(2026, 12, 7, 12)),
+            ),
+            // Added later, but it started earlier.
+            v1.WorkSessionsData(
+              id: 2,
+              startedAt: seconds(DateTime(2026, 12, 6, 10)),
+              endedAt: seconds(DateTime(2026, 12, 6, 19)),
+            ),
+          ]),
+        );
+      });
       final repo = WorkRepository(db);
       expect(await repo.trackingStart(), DateTime(2026, 12, 6));
-      // The sessions themselves come through untouched.
+      // The sessions themselves come through untouched, with no note.
       final sessions = await repo.watchSessionsSince(DateTime(2026)).first;
-      expect(sessions.map((s) => s.start), [
-        DateTime(2026, 12, 6, 10),
-        DateTime(2026, 12, 7, 8),
+      expect(sessions.map((s) => (s.start, s.note)), [
+        (DateTime(2026, 12, 6, 10), null),
+        (DateTime(2026, 12, 7, 8), null),
       ]);
     });
 
     test('without sessions, nothing is tracked yet', () async {
-      final db = await upgrade([]);
+      final db = await upgradeFrom(1, v1.DatabaseAtV1.new, (_) async {});
       expect(await WorkRepository(db).trackingStart(), isNull);
+    });
+  });
+
+  group('from v2 (before notes)', () {
+    test('sessions and the tracking start are kept, notes work', () async {
+      final db = await upgradeFrom(2, v2.DatabaseAtV2.new, (old) {
+        return old.batch((batch) {
+          batch.insert(
+            old.workSessions,
+            v2.WorkSessionsData(
+              id: 1,
+              startedAt: seconds(DateTime(2026, 12, 7, 8)),
+              endedAt: seconds(DateTime(2026, 12, 7, 12)),
+            ),
+          );
+          batch.insert(
+            old.settings,
+            const v2.SettingsData(key: 'trackingStart', value: '2026-11-27'),
+          );
+        });
+      });
+      final repo = WorkRepository(db);
+      expect(await repo.trackingStart(), DateTime(2026, 11, 27));
+
+      final [session] = await repo.watchSessionsSince(DateTime(2026)).first;
+      expect(
+        (session.start, session.end, session.note),
+        (DateTime(2026, 12, 7, 8), DateTime(2026, 12, 7, 12), null),
+      );
+
+      // The new column takes notes.
+      await repo.updateSession(
+        session.id!,
+        start: session.start,
+        end: session.end,
+        note: 'od kuće',
+      );
+      final [fixed] = await repo.watchSessionsSince(DateTime(2026)).first;
+      expect(fixed.note, 'od kuće');
     });
   });
 }

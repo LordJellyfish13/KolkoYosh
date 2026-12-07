@@ -775,6 +775,10 @@ class _DayPanel extends StatelessWidget {
                 session.isRunning ? Icons.timelapse : Icons.schedule,
               ),
               title: Text(formatSpan(context, session.start, session.end)),
+              subtitle: switch (session.note) {
+                final note? => Text(note, maxLines: 2, overflow: .ellipsis),
+                null => null,
+              },
               trailing: Text(formatDuration(session.durationAt(now))),
               onTap: () => onTap(session),
             ),

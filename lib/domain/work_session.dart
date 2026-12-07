@@ -2,13 +2,16 @@ import 'dates.dart';
 
 /// One stretch of work, from clocking in to clocking out.
 class WorkSession {
-  const WorkSession({this.id, required this.start, this.end});
+  const WorkSession({this.id, required this.start, this.end, this.note});
 
   final int? id;
   final DateTime start;
 
   /// Null while the session is running (clocked in, not yet out).
   final DateTime? end;
+
+  /// What the user wrote about it, like 'od kuće'; null if nothing.
+  final String? note;
 
   bool get isRunning => end == null;
 

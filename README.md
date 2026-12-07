@@ -35,6 +35,8 @@ the device.
 - Hours can be added by hand in Kalendar (hold a day, or "Dodaj zapis"), for a
   forgotten clock-in or work from home. Sessions can't overlap, so no hour
   counts twice; a running session overlaps everything after its start.
+- A session can have a note ("od kuće", "vikend dežurstvo"), shown under its
+  times in Kalendar.
 
 ## Layout
 

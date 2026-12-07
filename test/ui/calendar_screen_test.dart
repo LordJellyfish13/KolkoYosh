@@ -86,6 +86,17 @@ void main() {
     expect(find.text('7h30'), findsOneWidget); // In the day's cell.
   });
 
+  testWidgets('a session\'s note shows under its times', (tester) async {
+    await repo.addSession(start: dec(7, 8), end: dec(7, 12), note: 'od kuće');
+    await openCalendar(tester);
+
+    final tile = find.widgetWithText(ListTile, '08:00 – 12:00');
+    expect(
+      find.descendant(of: tile, matching: find.text('od kuće')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('tapping a day shows that day', (tester) async {
     await work(dec(7, 8), dec(7, 12));
     await openCalendar(tester);
@@ -385,7 +396,12 @@ void main() {
       // The time picker opens on 18:00; switch to typing and enter 20:00.
       await tester.tap(find.byIcon(Icons.keyboard_outlined));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).first, '20');
+      // The picker's hour field; the dialog behind it has a field too.
+      final hour = find.descendant(
+        of: find.byType(TimePickerDialog),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(hour.first, '20');
       await tester.tap(find.text('U REDU')); // Croatian OK, in capitals.
       await tester.pumpAndSettle();
       await tester.tap(find.text('Spremi'));

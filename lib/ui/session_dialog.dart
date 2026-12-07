@@ -100,6 +100,16 @@ class _SessionDialogState extends State<SessionDialog> {
   };
   String? _error;
 
+  /// The note being written: the session's own when fixing one. The State
+  /// made it, so the State disposes of it.
+  late final _note = TextEditingController(text: widget.session?.note);
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
   Future<void> _pickStart() async {
     final time = await showTimePicker(
       context: context,
@@ -142,6 +152,7 @@ class _SessionDialogState extends State<SessionDialog> {
           session.id!,
           start: _start,
           end: _end,
+          note: _note.text,
         );
       } else {
         final regular = await _askIfRegular();
@@ -149,6 +160,7 @@ class _SessionDialogState extends State<SessionDialog> {
         await widget.repository.addSession(
           start: _start,
           end: _end!,
+          note: _note.text,
           startTracking: regular,
         );
       }
@@ -183,7 +195,12 @@ class _SessionDialogState extends State<SessionDialog> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Obrisati zapis?'),
-        content: Text(formatSpan(context, _start, _end)),
+        content: Text(
+          [
+            formatSpan(context, _start, _end),
+            widget.session?.note,
+          ].nonNulls.join('\n'),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -236,6 +253,14 @@ class _SessionDialogState extends State<SessionDialog> {
           ),
           Text(
             'Ukupno: ${formatDuration((end ?? widget.clock()).difference(_start))}',
+          ),
+          TextField(
+            controller: _note,
+            decoration: const InputDecoration(
+              labelText: 'Bilješka',
+              hintText: 'npr. od kuće, dežurstvo',
+            ),
+            textCapitalization: .sentences,
           ),
           if (_error case final error?)
             Padding(

@@ -155,8 +155,13 @@ Done in `balance.dart` (`expectedFrom`), `database.dart` (`Settings`, `migration
 *You'll learn:* schema migrations and why each step sees the old schema, filling in data during a migration, testing a migration, and keeping two writes in one transaction.
 
 ### 2.6 Optional: a note on a session
-- [ ] A note like "od kuće" or "vikend dežurstvo"
-- [ ] This needs a new database column, so it's a **schema migration** (version 2 → 3). The steps are in `PROJECT_GUIDE.md` under "Changing the database"; this time it's `m.addColumn`.
+- [x] A note like "od kuće" or "vikend dežurstvo": a "Bilješka" field in the session dialog, shown under the session's times in Kalendar.
+- [x] A new database column, so a **schema migration** (version 2 → 3, `m.addColumn`). Checked on a copy of a real version 2 database; a version 1 database goes 1 → 2 → 3 in one go.
+- [ ] Maybe: the notes used before as quick chips, so "od kuće" is one tap
+
+Done in `database.dart` (`note`, `from2To3`), `work_repository.dart` (notes are trimmed; a blank one is none) and `session_dialog.dart`.
+
+*You'll learn:* adding a column, why `required String? note` beats an optional one, and how a new widget can break a test whose finder was too broad.
 
 ### 2.7 Wrap up
 - [ ] Try it on the phone, update the docs, commit
@@ -215,3 +220,4 @@ Done in `balance.dart` (`expectedFrom`), `database.dart` (`Settings`, `migration
 | 2026-12-07 | The tracking start is stored, not taken from the earliest session | Adding one old session used to move it back, and every workday since then counted as missed (−40h for one November entry). |
 | 2026-12-07 | Hours before the tracking start ask "Redovno ili jednokratno?" | Only the user knows if it was a missed stretch of work or a one-off Saturday job. |
 | 2026-12-07 | Days before the tracking start expect nothing but count their hours | So a one-off is all overtime, in its own month. |
+| 2026-12-07 | `updateSession` requires the note (`required String? note`) | An optional one can't tell "no note" from "not said", so an edit that forgot it would erase the note. |

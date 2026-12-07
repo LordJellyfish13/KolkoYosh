@@ -72,11 +72,14 @@ class WorkRepository {
   /// worked regularly since, so from then on a workday without hours counts
   /// as missed. The first session ever starts tracking either way.
   ///
+  /// A [note] like 'od kuće' is kept with it (see [_cleanNote]).
+  ///
   /// Throws [ArgumentError] if [end] isn't after [start], and
   /// [OverlapException] if the session would share time with another.
   Future<void> addSession({
     required DateTime start,
     required DateTime end,
+    String? note,
     bool startTracking = false,
   }) => _db.transaction(() async {
     _checkEndAfterStart(start, end);
@@ -84,13 +87,20 @@ class WorkRepository {
     await _db
         .into(_db.workSessions)
         .insert(
-          WorkSessionsCompanion.insert(startedAt: start, endedAt: Value(end)),
+          WorkSessionsCompanion.insert(
+            startedAt: start,
+            endedAt: Value(end),
+            note: Value(_cleanNote(note)),
+          ),
         );
     await _startTracking(start, moveBack: startTracking);
   });
 
   /// Changes when session [id] started and ended, to fix a forgotten clock-in
   /// or clock-out. A null [end] keeps the running session running.
+  ///
+  /// [note] replaces the session's note; null removes it. It's required, like
+  /// [end], so that no edit removes a note by forgetting to pass it.
   ///
   /// Throws [ArgumentError] if [end] isn't after [start], or if [end] is null
   /// for a session that has already ended (only one may run at a time); and
@@ -99,6 +109,7 @@ class WorkRepository {
     int id, {
     required DateTime start,
     required DateTime? end,
+    required String? note,
   }) => _db.transaction(() async {
     if (end != null) _checkEndAfterStart(start, end);
     final row = await (_db.select(
@@ -109,9 +120,20 @@ class WorkRepository {
     }
     await _refuseOverlap(start, end, except: id);
     await (_db.update(_db.workSessions)..where((s) => s.id.equals(id))).write(
-      WorkSessionsCompanion(startedAt: Value(start), endedAt: Value(end)),
+      WorkSessionsCompanion(
+        startedAt: Value(start),
+        endedAt: Value(end),
+        note: Value(_cleanNote(note)),
+      ),
     );
   });
+
+  /// [note] without spaces around it, or null if nothing is left: a note
+  /// that was typed and then erased is no note.
+  static String? _cleanNote(String? note) {
+    final trimmed = note?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
+  }
 
   static void _checkEndAfterStart(DateTime start, DateTime end) {
     if (!end.isAfter(start)) {
@@ -155,8 +177,12 @@ class WorkRepository {
         ..where((s) => s.endedAt.isNull())
         ..limit(1);
 
-  static WorkSession _toSession(WorkSessionRow row) =>
-      WorkSession(id: row.id, start: row.startedAt, end: row.endedAt);
+  static WorkSession _toSession(WorkSessionRow row) => WorkSession(
+    id: row.id,
+    start: row.startedAt,
+    end: row.endedAt,
+    note: row.note,
+  );
 
   // Tracking start
 
