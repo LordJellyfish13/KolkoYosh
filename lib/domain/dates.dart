@@ -7,6 +7,30 @@ DateTime dateOnly(DateTime t) => DateTime(t.year, t.month, t.day);
 /// daylight-saving change can't shift the result off midnight.
 DateTime nextDay(DateTime day) => DateTime(day.year, day.month, day.day + 1);
 
+/// [day] at [hour]:[minute].
+DateTime atTime(DateTime day, int hour, int minute) =>
+    DateTime(day.year, day.month, day.day, hour, minute);
+
+/// The first moment after [after] when the clock shows [hour]:[minute]: the
+/// same day if that is still to come, otherwise the next day. A shift from
+/// 22:00 that ends at 02:00 ends the next morning.
+DateTime nextAtTime(DateTime after, int hour, int minute) {
+  final sameDay = atTime(after, hour, minute);
+  return sameDay.isAfter(after)
+      ? sameDay
+      : atTime(nextDay(after), hour, minute);
+}
+
+/// How many calendar days [b] is after [a], ignoring the time of day.
+///
+/// Compares the dates in UTC: two local midnights can be 23 or 25 hours apart
+/// when the clocks change, which would throw off a plain difference.
+int calendarDaysBetween(DateTime a, DateTime b) => DateTime.utc(
+  b.year,
+  b.month,
+  b.day,
+).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
+
 /// A calendar month: the unit monthly quotas are set for.
 final class YearMonth implements Comparable<YearMonth> {
   const YearMonth(this.year, this.month) : assert(month >= 1 && month <= 12);

@@ -84,9 +84,14 @@ class _OfficeSceneState extends State<OfficeScene>
         // Each art pixel covers a whole number of physical pixels, so they
         // all come out the same size.
         final ratio = MediaQuery.devicePixelRatioOf(context);
-        final physical = (constraints.maxWidth * ratio / sceneWidth)
-            .floor()
-            .clamp(1, (6 * ratio).floor());
+        final byWidth = (constraints.maxWidth * ratio / sceneWidth).floor();
+        final byHeight = constraints.hasBoundedHeight
+            ? (constraints.maxHeight * ratio / sceneHeight).floor()
+            : byWidth;
+        final physical = (byWidth < byHeight ? byWidth : byHeight).clamp(
+          1,
+          (6 * ratio).floor(),
+        );
         final scale = physical / ratio;
         return CustomPaint(
           size: Size(sceneWidth * scale, sceneHeight * scale),

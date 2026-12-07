@@ -1,0 +1,57 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kolko_yosh/domain/dates.dart';
+
+void main() {
+  group('nextAtTime', () {
+    final tenPm = DateTime(2026, 12, 7, 22);
+
+    test('later the same day', () {
+      expect(
+        nextAtTime(DateTime(2026, 12, 7, 8), 16, 30),
+        DateTime(2026, 12, 7, 16, 30),
+      );
+    });
+
+    test('rolls over to the next morning', () {
+      expect(nextAtTime(tenPm, 2, 0), DateTime(2026, 12, 8, 2));
+    });
+
+    test('the same time means a full day later, never a zero-length shift', () {
+      expect(nextAtTime(tenPm, 22, 0), DateTime(2026, 12, 8, 22));
+    });
+
+    test('rolls over the end of a month and a year', () {
+      expect(
+        nextAtTime(DateTime(2026, 12, 31, 23), 1, 0),
+        DateTime(2027, 1, 1, 1),
+      );
+    });
+  });
+
+  group('calendarDaysBetween', () {
+    test('ignores the time of day', () {
+      expect(
+        calendarDaysBetween(
+          DateTime(2026, 12, 7, 23, 59),
+          DateTime(2026, 12, 8, 0, 1),
+        ),
+        1,
+      );
+      expect(
+        calendarDaysBetween(
+          DateTime(2026, 12, 7, 1),
+          DateTime(2026, 12, 7, 23),
+        ),
+        0,
+      );
+    });
+
+    test('counts across the spring clock change', () {
+      // In Croatia the clocks go forward on 2027-03-28, a 23-hour day.
+      expect(
+        calendarDaysBetween(DateTime(2027, 3, 28), DateTime(2027, 3, 29)),
+        1,
+      );
+    });
+  });
+}

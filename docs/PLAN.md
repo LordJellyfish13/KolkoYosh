@@ -1,0 +1,183 @@
+# KolkoYosh: development plan
+
+Tick a box (`- [ ]` → `- [x]`) when a step is done. Steps are in order: each one builds on the one before.
+
+**How we work on each step**
+1. Rules and data first (`domain/`, `data/`) with tests, then the screen (`ui/`).
+2. `flutter test` and `flutter analyze` pass before moving on.
+3. Try it on the phone (`flutter run`).
+4. Commit at the end of each step, so it's easy to go back.
+
+---
+
+## ✅ Done
+
+- Clock in/out, saved in a local SQLite database (drift)
+- Monthly balance with a flexible 40h week (8h Mon–Fri, extra hours carry to the next days)
+- "Kolko još" for today, and an editable monthly quota
+- Pixel-art office scene: the guy walks in, punches the clock, works; mood follows the balance (chill, working, sweating, on fire)
+- Evidencija: this month's sessions, with editing and deleting
+- Warning when clocked in for more than 12h ("Zaboravio si se odjaviti?")
+- Croatian dates and times
+
+- [ ] **Step 0: commit the work so far** (history screen, edit dialog, the docs)
+
+---
+
+## Milestone 1: Days off
+
+**Why:** every weekday currently expects 8h. Christmas (Fri 25 Dec 2026) would show −8h, and a week of vacation −40h.
+
+**Good news:** the rules already understand day kinds (`DayKind`: workday, dayOff, holiday, vacation, sickLeave) and the database can store them (`DayOverrides` table, `setDayKind`). What's missing is the holiday list and a screen to set them.
+
+### 1.1 Croatian public holidays, automatically
+- [ ] `lib/domain/holidays.dart`: `croatianHolidays(year)` returns each holiday's date and name.
+- [ ] Easter calculation (needed for the holidays that move every year)
+- [ ] `WorkRules.kindOf` checks, in this order: **day you marked** → **public holiday** → **weekday default**.
+- [ ] Tests: known Easter dates, all 14 holidays for 2026 and 2027, and a marked day beating a holiday
+
+**Holidays (14):**
+
+| Date | Holiday |
+|---|---|
+| 1 Jan | Nova godina |
+| 6 Jan | Bogojavljenje ili Sveta tri kralja |
+| Easter Sunday | Uskrs |
+| Easter + 1 day | Uskrsni ponedjeljak |
+| 1 May | Praznik rada |
+| 30 May | Dan državnosti |
+| Easter + 60 days | Tijelovo |
+| 22 Jun | Dan antifašističke borbe |
+| 5 Aug | Dan pobjede i domovinske zahvalnosti i Dan hrvatskih branitelja |
+| 15 Aug | Velika Gospa |
+| 1 Nov | Svi sveti |
+| 18 Nov | Dan sjećanja na žrtve Domovinskog rata i Dan sjećanja na žrtve vukovarske i škabrnjske tragedije |
+| 25 Dec | Božić |
+| 26 Dec | Sveti Stjepan |
+
+Test values: Easter 2026 = 5 Apr (Tijelovo 4 Jun), Easter 2027 = 28 Mar (Tijelovo 27 May). A holiday on a weekend gets no replacement day in Croatia.
+
+*You'll learn:* functions as values (passing the holiday lookup into `WorkRules`), algorithms on dates, writing tests from known answers.
+
+### 1.2 Home screen knows what today is
+- [ ] On a holiday, vacation or sick day, show its name ("Danas je Božić", "Godišnji odmor") instead of "Kolko još".
+- [ ] On days that expect no hours (weekends too), don't nag. Today a Saturday with −5h says "Kolko još: 5h".
+
+*You'll learn:* small UI changes driven by the rules, and testing a widget for different days.
+
+### 1.3 Repository: months and ranges
+- [ ] `watchSessionsBetween(from, until)` and `watchDayKindsBetween(from, until)`, so any month can be shown, not just the current one
+- [ ] `setDayKinds(days, kind)`: mark many days at once in one transaction (a vacation week)
+- [ ] Tests
+
+*You'll learn:* range queries in drift, and why several writes belong in one transaction.
+
+### 1.4 Kalendar screen (replaces Evidencija)
+- [ ] Month grid, Monday first, with ‹ › arrows to change month
+- [ ] Each day coloured by kind (holiday, vacation, sick, weekend) with the hours worked in small text; today outlined
+- [ ] Month header: month name and the month's balance
+- [ ] Tap a day to select it. Below the grid, show that day's sessions (moved over from Evidencija, editing still works).
+- [ ] The app bar button opens Kalendar instead of Evidencija.
+- [ ] Widget tests (adapted from `history_screen_test.dart`)
+
+*You'll learn:* `GridView`, building a calendar layout, keeping a selection in state, reusing widgets.
+
+### 1.5 Mark a day
+- [ ] In the selected day's panel, choose: Radni dan · Praznik · Godišnji · Bolovanje · Slobodan dan
+- [ ] "Vrati na zadano" (back to default) removes the mark.
+
+> **Note: taking a day off "on overtime"** (koristim prekovremene) means you **leave the day as a workday**. Then the 8h comes off your balance, which is exactly what should happen. "Slobodan dan" means a day that expects no hours and costs nothing (e.g. paid leave).
+
+*You'll learn:* `SegmentedButton`/`ChoiceChip`, and how the screen updates by itself through the drift stream.
+
+### 1.6 Mark a vacation period
+- [ ] "Označi razdoblje": pick from–to dates (`showDateRangePicker`), then pick a kind.
+- [ ] Only workdays get marked: weekends and holidays are skipped, so the count of vacation days stays right.
+
+*You'll learn:* date range pickers and the bulk method from 1.3.
+
+### 1.7 Wrap up
+- [ ] Try it on the phone: mark Christmas week, check the balance
+- [ ] Update README ("How the balance works") and `PROJECT_GUIDE.md`
+- [ ] Commit
+
+---
+
+## Milestone 2: Entering hours by hand
+
+**Why:** for days you forgot to clock in at all, and for work done after hours or at home.
+
+### 2.1 Overlap check (first, because manual entry makes overlaps easy)
+- [ ] Domain: does a session overlap another? A running session counts up to now.
+- [ ] Repository: `updateSession` refuses an overlap, and the dialog shows which session it clashes with.
+- [ ] Tests: touching sessions (12:00 end, 12:00 start) are fine; overlapping ones are not.
+
+*You'll learn:* interval logic, and turning a domain error into a friendly message.
+
+### 2.2 Repository: add a session
+- [ ] `addSession(start, end)`: must have an end, not in the future, no overlap
+- [ ] Tests
+
+### 2.3 One dialog for adding and editing
+- [ ] Turn `EditSessionDialog` into a `SessionDialog` that edits an existing session or adds a new one for a given day (no delete button when adding).
+- [ ] Widget test for adding
+
+*You'll learn:* refactoring a widget to serve two cases without copy-pasting.
+
+### 2.4 "Dodaj zapis" button
+- [ ] In the Kalendar day panel: adds a session to that day
+- [ ] Maybe: a quick "Dodaj prekovremene" on the home screen for after-hours work
+
+### 2.5 Past months
+- [ ] Past months in Kalendar show their final balance (how the month ended).
+- [ ] Editing or adding in a past month works and updates that month's total.
+
+### 2.6 Optional: a note on a session
+- [ ] A note like "od kuće" or "vikend dežurstvo"
+- [ ] This needs a new database column, so it's a **schema migration** (version 1 → 2). That's a good thing to learn, since every real app needs migrations eventually.
+
+### 2.7 Wrap up
+- [ ] Try it on the phone, update the docs, commit
+
+---
+
+## Later (not ordered yet)
+
+### Backup and export
+- [ ] CSV export (Excel / Google Sheets), shared through the phone's share sheet
+- [ ] JSON backup and restore (moving to a new phone)
+
+### Settings
+- [ ] Daily target (8h or other)
+- [ ] Which weekdays are workdays
+- [ ] Balance carries over between months: on/off (see open questions)
+- [ ] Public holidays: on/off
+
+### Getting it to your friend
+- [ ] Pixel-art app icon (it's still the Flutter logo)
+- [ ] Signed release APK (`flutter build apk --release`)
+- [ ] Maybe the Play Store later
+
+### Fun extras
+- [ ] Notification "Gotov si za danas!" when Kolko još reaches zero
+- [ ] Reminder when you forget to clock out
+- [ ] Home-screen widget with the balance
+- [ ] Galaxy Watch tile: balance and clock-in button
+- [ ] Scenes: weekend fishing, Christmas tree on holidays, beach on vacation, celebrating on Fridays
+- [ ] Vacation days used this year (e.g. 12 / 20)
+
+---
+
+## Open questions
+
+- **Carry-over:** does the balance carry over from month to month? Check with the employer. The maths supports both already.
+- **Half days:** some companies give a half day on Badnjak (24 Dec) or Stara godina (31 Dec). Not supported yet; can be added if your friend's company does it.
+
+## Decisions log
+
+| Date | Decision | Why |
+|---|---|---|
+| 2026-12-07 | Order: days off first, then manual entry | Christmas (Fri 25 Dec) would count as −8h. |
+| 2026-12-07 | A day you mark beats a public holiday, which beats the weekday | So you can still mark a holiday you worked as a workday. |
+| 2026-12-07 | Kalendar replaces Evidencija | One screen for sessions, day kinds, adding hours and past months. |
+| 2026-12-07 | Day off on overtime = leave it as a workday | The 8h then comes off the balance, as it should. |

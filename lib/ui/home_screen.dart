@@ -7,7 +7,9 @@ import '../domain/balance.dart';
 import '../domain/dates.dart';
 import '../domain/work_rules.dart';
 import '../domain/work_session.dart';
+import 'edit_session_dialog.dart';
 import 'format.dart';
+import 'history_screen.dart';
 import 'scene/office_scene.dart';
 import 'scene/scene_script.dart';
 
@@ -24,6 +26,9 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   static const _calculator = BalanceCalculator();
+
+  /// Clocked in for longer than this probably means a forgotten clock-out.
+  static const _forgotAfter = Duration(hours: 12);
 
   final _subscriptions = <StreamSubscription<Object?>>[];
   Timer? _ticker;
@@ -142,7 +147,21 @@ class _HomeScreenState extends State<HomeScreen> {
     final running = _running;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('KolkoYosh')),
+      appBar: AppBar(
+        title: const Text('KolkoYosh'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.history),
+            tooltip: 'Evidencija',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => HistoryScreen(repository: widget.repository),
+              ),
+            ),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Padding(
           padding: const .symmetric(horizontal: 16),
@@ -160,6 +179,30 @@ class _HomeScreenState extends State<HomeScreen> {
                     mood: moodFor(balance: snapshot.balance, quota: _quota),
                   ),
                 ),
+                if (running != null &&
+                    now.difference(running.start) > _forgotAfter)
+                  Padding(
+                    padding: const .only(top: 12),
+                    child: Card(
+                      color: Theme.of(context).colorScheme.errorContainer,
+                      child: ListTile(
+                        leading: const Icon(Icons.warning_amber),
+                        title: Text(
+                          'Prijavljen si već '
+                          '${formatDuration(now.difference(running.start))}.',
+                        ),
+                        subtitle: const Text('Zaboravio si se odjaviti?'),
+                        trailing: TextButton(
+                          onPressed: () => showEditSessionDialog(
+                            context,
+                            widget.repository,
+                            running,
+                          ),
+                          child: const Text('Popravi'),
+                        ),
+                      ),
+                    ),
+                  ),
                 const Spacer(),
                 Text('Stanje ovaj mjesec', style: text.titleMedium),
                 Text(

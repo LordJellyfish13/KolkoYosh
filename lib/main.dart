@@ -18,6 +18,11 @@ class KolkoYoshApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'KolkoYosh',
+      // The app's own text is Croatian, so Flutter's built-in widgets (time
+      // picker, dates, OK/Cancel) are too.
+      locale: const Locale('hr'),
+      supportedLocales: const [Locale('hr')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: ThemeData(colorScheme: .fromSeed(seedColor: Colors.teal)),
       home: HomeScreen(repository: repository),
     );

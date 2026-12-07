@@ -1,9 +1,16 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../domain/dates.dart';
+
 /// Formats [d] as hours and minutes, like '7h 05m'. With [signed], adds '+'
 /// or '-' to nonzero values, like '+4h 00m'. Seconds are dropped.
+///
+/// The space is a non-breaking one (\u00A0), so a duration never wraps onto
+/// two lines.
 String formatDuration(Duration d, {bool signed = false}) {
   final totalMinutes = d.inMinutes;
   final abs = totalMinutes.abs();
-  final text = '${abs ~/ 60}h ${(abs % 60).toString().padLeft(2, '0')}m';
+  final text = '${abs ~/ 60}h\u00A0${(abs % 60).toString().padLeft(2, '0')}m';
   if (!signed || totalMinutes == 0) return text;
   return totalMinutes > 0 ? '+$text' : '-$text';
 }
@@ -14,4 +21,17 @@ Duration? parseHours(String input) {
   final hours = double.tryParse(input.trim().replaceAll(',', '.'));
   if (hours == null || !hours.isFinite || hours < 0) return null;
   return Duration(minutes: (hours * 60).round());
+}
+
+/// [t]'s time of day the way the app's language writes it, like '16:30'.
+String formatClock(BuildContext context, DateTime t) =>
+    TimeOfDay.fromDateTime(t).format(context);
+
+/// When a session ran, like '08:00 – 16:30', or '22:00 – 02:00 (+1)' when it
+/// ended on a later day, or '08:00 – sada' while it is still running.
+String formatSpan(BuildContext context, DateTime start, DateTime? end) {
+  final from = formatClock(context, start);
+  if (end == null) return '$from – sada';
+  final days = calendarDaysBetween(start, end);
+  return '$from – ${formatClock(context, end)}${days > 0 ? ' (+$days)' : ''}';
 }

@@ -72,6 +72,71 @@ void main() {
     });
   });
 
+  group('fixing sessions', () {
+    final nine = DateTime(2026, 12, 7, 9);
+    final five = DateTime(2026, 12, 7, 17);
+    final nextMorning = DateTime(2026, 12, 8, 8);
+
+    /// The only session in December.
+    Future<({DateTime start, DateTime? end})> onlySession() async {
+      final session =
+          (await repo.watchSessionsSince(DateTime(2026, 12)).first).single;
+      return (start: session.start, end: session.end);
+    }
+
+    Future<int> onlySessionId() async =>
+        (await repo.watchSessionsSince(DateTime(2026, 12)).first).single.id!;
+
+    test('a forgotten clock-out can be moved back', () async {
+      await repo.clockIn(nine);
+      await repo.clockOut(nextMorning);
+
+      await repo.updateSession(await onlySessionId(), start: nine, end: five);
+      expect(await onlySession(), (start: nine, end: five));
+    });
+
+    test('the running session can start earlier and keep running', () async {
+      await repo.clockIn(DateTime(2026, 12, 7, 10));
+
+      await repo.updateSession(await onlySessionId(), start: nine, end: null);
+      expect(await onlySession(), (start: nine, end: null));
+      expect((await repo.watchRunningSession().first)?.start, nine);
+    });
+
+    test('refuses an end that is not after the start', () async {
+      await repo.clockIn(nine);
+      await repo.clockOut(five);
+      final id = await onlySessionId();
+
+      expect(
+        repo.updateSession(id, start: five, end: nine),
+        throwsArgumentError,
+      );
+      expect(
+        repo.updateSession(id, start: five, end: five),
+        throwsArgumentError,
+      );
+    });
+
+    test('refuses to make a finished session run again', () async {
+      await repo.clockIn(nine);
+      await repo.clockOut(five);
+
+      expect(
+        repo.updateSession(await onlySessionId(), start: nine, end: null),
+        throwsArgumentError,
+      );
+    });
+
+    test('deleting the running session clocks out', () async {
+      await repo.clockIn(nine);
+      await repo.deleteSession(await onlySessionId());
+
+      expect(await repo.watchRunningSession().first, isNull);
+      expect(await repo.watchSessionsSince(DateTime(2026, 12)).first, isEmpty);
+    });
+  });
+
   group('monthly quota', () {
     const nov = YearMonth(2026, 11);
     const dec = YearMonth(2026, 12);

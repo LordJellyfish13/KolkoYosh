@@ -3,15 +3,15 @@ import 'package:kolko_yosh/ui/format.dart';
 
 void main() {
   test('formatDuration', () {
-    expect(formatDuration(const Duration(hours: 7, minutes: 5)), '7h 05m');
-    expect(formatDuration(const Duration(hours: 4), signed: true), '+4h 00m');
+    expect(formatDuration(const Duration(hours: 7, minutes: 5)), '7h\u00A005m');
+    expect(formatDuration(const Duration(hours: 4), signed: true), '+4h\u00A000m');
     expect(
       formatDuration(const Duration(hours: -1, minutes: -30), signed: true),
-      '-1h 30m',
+      '-1h\u00A030m',
     );
     expect(
       formatDuration(const Duration(seconds: -40), signed: true),
-      '0h 00m',
+      '0h\u00A000m',
     );
   });
 

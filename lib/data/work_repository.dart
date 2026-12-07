@@ -56,6 +56,35 @@ class WorkRepository {
         .write(WorkSessionsCompanion(endedAt: Value(at)));
   });
 
+  /// Changes when session [id] started and ended, to fix a forgotten clock-in
+  /// or clock-out. A null [end] keeps the running session running.
+  ///
+  /// Throws [ArgumentError] if [end] isn't after [start], or if [end] is null
+  /// for a session that has already ended (only one may run at a time).
+  Future<void> updateSession(
+    int id, {
+    required DateTime start,
+    required DateTime? end,
+  }) => _db.transaction(() async {
+    if (end != null && !end.isAfter(start)) {
+      throw ArgumentError.value(end, 'end', 'Not after the start');
+    }
+    final row = await (_db.select(
+      _db.workSessions,
+    )..where((s) => s.id.equals(id))).getSingle();
+    if (end == null && row.endedAt != null) {
+      throw ArgumentError.value(end, 'end', 'The session has already ended');
+    }
+    await (_db.update(_db.workSessions)..where((s) => s.id.equals(id))).write(
+      WorkSessionsCompanion(startedAt: Value(start), endedAt: Value(end)),
+    );
+  });
+
+  /// Deletes session [id]. Deleting the running session clocks out without
+  /// recording any time.
+  Future<void> deleteSession(int id) =>
+      (_db.delete(_db.workSessions)..where((s) => s.id.equals(id))).go();
+
   SimpleSelectStatement<$WorkSessionsTable, WorkSessionRow> _runningQuery() =>
       _db.select(_db.workSessions)
         ..where((s) => s.endedAt.isNull())
