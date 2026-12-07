@@ -1,0 +1,126 @@
+import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kolko_yosh/data/database.dart';
+import 'package:kolko_yosh/data/work_repository.dart';
+import 'package:kolko_yosh/domain/dates.dart';
+import 'package:kolko_yosh/domain/work_rules.dart';
+
+void main() {
+  late AppDatabase db;
+  late WorkRepository repo;
+
+  setUp(() {
+    db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    repo = WorkRepository(db);
+  });
+
+  tearDown(() => db.close());
+
+  group('clock in/out', () {
+    final nine = DateTime(2026, 12, 7, 9);
+    final five = DateTime(2026, 12, 7, 17);
+
+    test('records a finished session', () async {
+      await repo.clockIn(nine);
+      expect((await repo.watchRunningSession().first)?.start, nine);
+
+      await repo.clockOut(five);
+      expect(await repo.watchRunningSession().first, isNull);
+
+      final sessions = await repo.watchSessionsSince(DateTime(2026, 12)).first;
+      expect(sessions, hasLength(1));
+      expect(sessions.single.start, nine);
+      expect(sessions.single.end, five);
+    });
+
+    test('refuses a second clock-in while one is running', () async {
+      await repo.clockIn(nine);
+      expect(repo.clockIn(five), throwsStateError);
+    });
+
+    test('refuses to clock out when not clocked in', () {
+      expect(repo.clockOut(five), throwsStateError);
+    });
+
+    test('refuses a clock-out before the clock-in', () async {
+      await repo.clockIn(five);
+      expect(repo.clockOut(nine), throwsArgumentError);
+    });
+
+    test('lists only sessions from the given start', () async {
+      await repo.clockIn(DateTime(2026, 11, 30, 9));
+      await repo.clockOut(DateTime(2026, 11, 30, 17));
+      await repo.clockIn(nine);
+      await repo.clockOut(five);
+
+      final december = await repo.watchSessionsSince(DateTime(2026, 12)).first;
+      expect(december.map((s) => s.start), [nine]);
+    });
+
+    test('knows when the user first clocked in', () async {
+      expect(await repo.watchFirstClockIn().first, isNull);
+      await repo.clockIn(nine);
+      await repo.clockOut(five);
+      await repo.clockIn(DateTime(2026, 12, 8, 9));
+      expect(await repo.watchFirstClockIn().first, nine);
+    });
+  });
+
+  group('monthly quota', () {
+    const nov = YearMonth(2026, 11);
+    const dec = YearMonth(2026, 12);
+
+    test('is null until one is set', () async {
+      expect(await repo.watchQuotaFor(dec).first, isNull);
+    });
+
+    test('falls back to the most recent earlier month', () async {
+      await repo.setQuota(nov, const Duration(hours: 20));
+      expect(await repo.watchQuotaFor(dec).first, const Duration(hours: 20));
+      expect(
+        await repo.watchQuotaFor(const YearMonth(2027, 1)).first,
+        const Duration(hours: 20),
+      );
+      expect(await repo.watchQuotaFor(const YearMonth(2026, 10)).first, isNull);
+    });
+
+    test('can be changed for a month at any time', () async {
+      await repo.setQuota(nov, const Duration(hours: 20));
+      await repo.setQuota(dec, const Duration(hours: 10));
+      await repo.setQuota(dec, const Duration(hours: 12, minutes: 30));
+      expect(
+        await repo.watchQuotaFor(dec).first,
+        const Duration(hours: 12, minutes: 30),
+      );
+      expect(await repo.watchQuotaFor(nov).first, const Duration(hours: 20));
+    });
+  });
+
+  group('day kinds', () {
+    final monday = DateTime(2026, 12, 7);
+
+    test('can be set and cleared', () async {
+      await repo.setDayKind(monday, DayKind.vacation);
+      expect(await repo.watchDayKindsSince(DateTime(2026, 12)).first, {
+        monday: DayKind.vacation,
+      });
+
+      await repo.setDayKind(monday, null);
+      expect(await repo.watchDayKindsSince(DateTime(2026, 12)).first, isEmpty);
+    });
+
+    test('lists only days from the given start', () async {
+      await repo.setDayKind(DateTime(2026, 11, 30), DayKind.sickLeave);
+      await repo.setDayKind(monday, DayKind.holiday);
+      expect(await repo.watchDayKindsSince(DateTime(2026, 12)).first, {
+        monday: DayKind.holiday,
+      });
+    });
+  });
+}
