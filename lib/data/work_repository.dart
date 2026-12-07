@@ -70,29 +70,80 @@ class WorkRepository {
         .write(WorkSessionsCompanion(endedAt: Value(at)));
   });
 
+  /// Adds a finished session, for time worked without clocking in: a
+  /// forgotten day, or work from home after hours.
+  ///
+  /// Throws [ArgumentError] if [end] isn't after [start], and
+  /// [OverlapException] if the session would share time with another.
+  Future<void> addSession({required DateTime start, required DateTime end}) =>
+      _db.transaction(() async {
+        _checkEndAfterStart(start, end);
+        await _refuseOverlap(start, end);
+        await _db
+            .into(_db.workSessions)
+            .insert(
+              WorkSessionsCompanion.insert(
+                startedAt: start,
+                endedAt: Value(end),
+              ),
+            );
+      });
+
   /// Changes when session [id] started and ended, to fix a forgotten clock-in
   /// or clock-out. A null [end] keeps the running session running.
   ///
   /// Throws [ArgumentError] if [end] isn't after [start], or if [end] is null
-  /// for a session that has already ended (only one may run at a time).
+  /// for a session that has already ended (only one may run at a time); and
+  /// [OverlapException] if it would then share time with another session.
   Future<void> updateSession(
     int id, {
     required DateTime start,
     required DateTime? end,
   }) => _db.transaction(() async {
-    if (end != null && !end.isAfter(start)) {
-      throw ArgumentError.value(end, 'end', 'Not after the start');
-    }
+    if (end != null) _checkEndAfterStart(start, end);
     final row = await (_db.select(
       _db.workSessions,
     )..where((s) => s.id.equals(id))).getSingle();
     if (end == null && row.endedAt != null) {
       throw ArgumentError.value(end, 'end', 'The session has already ended');
     }
+    await _refuseOverlap(start, end, except: id);
     await (_db.update(_db.workSessions)..where((s) => s.id.equals(id))).write(
       WorkSessionsCompanion(startedAt: Value(start), endedAt: Value(end)),
     );
   });
+
+  static void _checkEndAfterStart(DateTime start, DateTime end) {
+    if (!end.isAfter(start)) {
+      throw ArgumentError.value(end, 'end', 'Not after the start');
+    }
+  }
+
+  /// Throws [OverlapException] with the earliest session, other than
+  /// [except], that shares time with [start] to [end], or with everything
+  /// after [start] if [end] is null (a running session).
+  ///
+  /// Two sessions overlap when each starts before the other ends; a running
+  /// one hasn't ended. Called inside the transaction that then writes, so no
+  /// other write can slip in between the check and the write.
+  Future<void> _refuseOverlap(
+    DateTime start,
+    DateTime? end, {
+    int? except,
+  }) async {
+    final query = _db.select(_db.workSessions)
+      // The other one ends after this one starts (or hasn't ended)…
+      ..where((s) => s.endedAt.isNull() | s.endedAt.isBiggerThanValue(start))
+      ..orderBy([(s) => OrderingTerm.asc(s.startedAt)])
+      ..limit(1);
+    // …and starts before this one ends.
+    if (end != null) query.where((s) => s.startedAt.isSmallerThanValue(end));
+    // A session being edited doesn't overlap itself.
+    if (except != null) query.where((s) => s.id.equals(except).not());
+
+    final other = await query.getSingleOrNull();
+    if (other != null) throw OverlapException(_toSession(other));
+  }
 
   /// Deletes session [id]. Deleting the running session clocks out without
   /// recording any time.

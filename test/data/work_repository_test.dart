@@ -5,6 +5,7 @@ import 'package:kolko_yosh/data/database.dart';
 import 'package:kolko_yosh/data/work_repository.dart';
 import 'package:kolko_yosh/domain/dates.dart';
 import 'package:kolko_yosh/domain/work_rules.dart';
+import 'package:kolko_yosh/domain/work_session.dart';
 
 void main() {
   late AppDatabase db;
@@ -157,6 +158,107 @@ void main() {
 
       expect(await repo.watchRunningSession().first, isNull);
       expect(await repo.watchSessionsSince(DateTime(2026, 12)).first, isEmpty);
+    });
+  });
+
+  group('adding sessions', () {
+    DateTime at(int hour) => DateTime(2026, 12, 7, hour);
+
+    Future<List<(DateTime, DateTime?)>> sessions() async => [
+      for (final s in await repo.watchSessionsSince(DateTime(2026, 12)).first)
+        (s.start, s.end),
+    ];
+
+    /// Refused because it would overlap the session that started at [hour].
+    Matcher overlapsSessionAt(int hour) => throwsA(
+      isA<OverlapException>().having((e) => e.other.start, 'other', at(hour)),
+    );
+
+    test('adds a finished session', () async {
+      await repo.addSession(start: at(8), end: at(12));
+      expect(await sessions(), [(at(8), at(12))]);
+      expect(await repo.watchRunningSession().first, isNull);
+    });
+
+    test('refuses an end that is not after the start', () {
+      expect(repo.addSession(start: at(12), end: at(8)), throwsArgumentError);
+      expect(repo.addSession(start: at(8), end: at(8)), throwsArgumentError);
+    });
+
+    test('sessions that only touch are fine', () async {
+      await repo.addSession(start: at(8), end: at(12));
+      await repo.addSession(start: at(12), end: at(16));
+      await repo.addSession(start: at(6), end: at(8));
+      expect(await sessions(), hasLength(3));
+    });
+
+    test('refuses one that shares any time with another', () async {
+      await repo.addSession(start: at(9), end: at(17));
+
+      for (final (start, end) in [
+        (10, 11), // Inside.
+        (8, 18), // Around.
+        (8, 10), // Over the start.
+        (16, 18), // Over the end.
+        (9, 17), // The same.
+      ]) {
+        expect(
+          repo.addSession(start: at(start), end: at(end)),
+          overlapsSessionAt(9),
+          reason: '$start–$end',
+        );
+      }
+      // Nothing was added.
+      expect(await sessions(), [(at(9), at(17))]);
+    });
+
+    test('nothing can be added after a running session started', () async {
+      await repo.clockIn(at(9));
+
+      expect(repo.addSession(start: at(10), end: at(11)), overlapsSessionAt(9));
+      // Before it is fine.
+      await repo.addSession(start: at(7), end: at(8));
+    });
+  });
+
+  group('overlaps when fixing sessions', () {
+    DateTime at(int hour) => DateTime(2026, 12, 7, hour);
+
+    Future<int> idOfSessionAt(int hour) async =>
+        (await repo.watchSessionsSince(DateTime(2026, 12)).first)
+            .singleWhere((s) => s.start == at(hour))
+            .id!;
+
+    test('refuses to stretch a session over another', () async {
+      await repo.addSession(start: at(8), end: at(12));
+      await repo.addSession(start: at(13), end: at(17));
+      final afternoon = await idOfSessionAt(13);
+
+      expect(
+        repo.updateSession(afternoon, start: at(11), end: at(17)),
+        throwsA(isA<OverlapException>()),
+      );
+      // Up to where the morning ends is fine.
+      await repo.updateSession(afternoon, start: at(12), end: at(17));
+    });
+
+    test('a session does not overlap itself', () async {
+      await repo.addSession(start: at(9), end: at(17));
+      await repo.updateSession(
+        await idOfSessionAt(9),
+        start: at(9),
+        end: at(18),
+      );
+    });
+
+    test('the running session cannot move back over a finished one', () async {
+      await repo.addSession(start: at(8), end: at(12));
+      await repo.clockIn(at(13));
+
+      expect(
+        repo.updateSession(await idOfSessionAt(13), start: at(11), end: null),
+        throwsA(isA<OverlapException>()),
+      );
     });
   });
 

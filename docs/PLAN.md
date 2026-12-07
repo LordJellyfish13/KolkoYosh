@@ -120,15 +120,16 @@ Done in `calendar_screen.dart` (`_PeriodPanel`; the grid works out which day is 
 **Why:** for days you forgot to clock in at all, and for work done after hours or at home.
 
 ### 2.1 Overlap check (first, because manual entry makes overlaps easy)
-- [ ] Domain: does a session overlap another? A running session counts up to now.
-- [ ] Repository: `updateSession` refuses an overlap, and the dialog shows which session it clashes with.
-- [ ] Tests: touching sessions (12:00 end, 12:00 start) are fine; overlapping ones are not.
+- [x] The rule: two sessions overlap when each starts before the other ends. A running session hasn't ended, so anything after its start overlaps it.
+- [x] Checked in the repository, inside the same transaction as the write; throws `OverlapException` with the session it clashes with.
+- [x] `updateSession` refuses an overlap, and the edit dialog says which session it clashes with ("Preklapa se sa zapisom 08:00 – 12:00.").
+- [x] Tests: touching sessions (12:00 end, 12:00 start) are fine; inside, around and partly over are not; a refused write changes nothing.
 
-*You'll learn:* interval logic, and turning a domain error into a friendly message.
+*You'll learn:* interval logic, checking and writing in one transaction, custom exceptions and `try`/`on … catch`, and mutation testing (plant a bug, check a test catches it).
 
 ### 2.2 Repository: add a session
-- [ ] `addSession(start, end)`: must have an end, not in the future, no overlap
-- [ ] Tests
+- [x] `addSession(start:, end:)`: must have an end after the start, no overlap. (Not in the future is checked by the dialog, like when editing.)
+- [x] Tests
 
 ### 2.3 One dialog for adding and editing
 - [ ] Turn `EditSessionDialog` into a `SessionDialog` that edits an existing session or adds a new one for a given day (no delete button when adding).
@@ -198,3 +199,5 @@ Done in `calendar_screen.dart` (`_PeriodPanel`; the grid works out which day is 
 | 2026-12-07 | The kind chips replace the colour legend | Each chip has the day's colour dot, so a separate legend only repeated them. |
 | 2026-12-07 | Several days are chosen in Kalendar itself: a button then a tap, or hold and drag | The top-bar icon was unclear, and the range picker was a second calendar. |
 | 2026-12-07 | Hold a day and let go = its hours; hold and drag = several days | Both gestures start with holding a day; what the finger does next tells them apart. |
+| 2026-12-07 | A running session overlaps everything after its start | It hasn't ended; adding hours "inside" it would count them twice. |
+| 2026-12-07 | Overlaps are checked in the repository, in the write's transaction | The database knows every session, and nothing can slip in between the check and the write. |

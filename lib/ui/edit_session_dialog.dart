@@ -72,11 +72,18 @@ class _EditSessionDialogState extends State<EditSessionDialog> {
       );
       return;
     }
-    await widget.repository.updateSession(
-      widget.session.id!,
-      start: _start,
-      end: _end,
-    );
+    try {
+      await widget.repository.updateSession(
+        widget.session.id!,
+        start: _start,
+        end: _end,
+      );
+    } on OverlapException catch (e) {
+      if (!mounted) return;
+      final message = overlapMessage(context, e.other, day: widget.session.day);
+      setState(() => _error = message);
+      return;
+    }
     // The dialog may have been closed while saving.
     if (mounted) Navigator.pop(context);
   }
@@ -162,4 +169,19 @@ class _EditSessionDialogState extends State<EditSessionDialog> {
       ],
     );
   }
+}
+
+/// Says which session [other] a new or changed one would overlap, with its
+/// date too when it isn't on the same day as [day]: 'Preklapa se sa zapisom
+/// 08:00 – 12:00.'
+String overlapMessage(
+  BuildContext context,
+  WorkSession other, {
+  required DateTime day,
+}) {
+  final span = formatSpan(context, other.start, other.end);
+  final date = other.day == dateOnly(day)
+      ? ''
+      : '${MaterialLocalizations.of(context).formatMediumDate(other.day)}, ';
+  return 'Preklapa se sa zapisom $date$span.';
 }

@@ -23,3 +23,21 @@ class WorkSession {
     return d.isNegative ? Duration.zero : d;
   }
 }
+
+/// Thrown when a session would share time with [other], which would count
+/// those hours twice.
+///
+/// Sessions overlap when each starts before the other ends. One that ends
+/// just as another starts doesn't overlap it; a running session hasn't ended,
+/// so everything after its start overlaps it.
+class OverlapException implements Exception {
+  const OverlapException(this.other);
+
+  /// The existing session it would overlap.
+  final WorkSession other;
+
+  @override
+  String toString() =>
+      'OverlapException: overlaps the session from ${other.start} '
+      'to ${other.end ?? 'now'}';
+}
