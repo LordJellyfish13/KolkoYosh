@@ -50,6 +50,27 @@ void main() {
     await repo.clockOut(end);
   }
 
+  Finder chip(String name) => find.widgetWithText(ChoiceChip, name);
+
+  bool isChosen(WidgetTester tester, String name) =>
+      tester.widget<ChoiceChip>(chip(name)).selected;
+
+  Future<void> tapChip(WidgetTester tester, String name) async {
+    await tester.tap(chip(name));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> selectDay(WidgetTester tester, int day) async {
+    await tester.tap(find.text('$day'));
+    await tester.pumpAndSettle();
+  }
+
+  /// The days marked in the database. Widget tests run on fake time that
+  /// only moves when the test pumps, so reading a database stream directly
+  /// would wait forever; runAsync runs it on real time instead.
+  Future<Map<DateTime, DayKind>> marked(WidgetTester tester) async =>
+      (await tester.runAsync(() => repo.watchDayKindsSince(dec(1)).first))!;
+
   testWidgets('shows the month and today\'s sessions', (tester) async {
     await work(dec(7, 8), dec(7, 12));
     await work(dec(7, 13), dec(7, 16, 30));
@@ -57,7 +78,7 @@ void main() {
 
     expect(find.text('Prosinac 2026.'), findsOneWidget);
     expect(find.text('Ponedjeljak, 7. prosinca 2026.'), findsOneWidget);
-    expect(find.text('Radni dan'), findsOneWidget);
+    expect(isChosen(tester, 'Radni dan'), isTrue);
     expect(find.text('08:00 – 12:00'), findsOneWidget);
     expect(find.text('13:00 – 16:30'), findsOneWidget);
     expect(find.text('7h 30m'), findsOneWidget); // The day's total.
@@ -129,6 +150,10 @@ void main() {
     await work(dec(7, 8), dec(7, 12));
     await openCalendar(tester);
 
+    // Below the fold on a phone: scroll to it first, as a user would. The
+    // list moves on the next frame, hence the pump.
+    await tester.ensureVisible(find.text('08:00 – 12:00'));
+    await tester.pump();
     await tester.tap(find.text('08:00 – 12:00'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Obriši'));
@@ -140,5 +165,58 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Nema zapisa.'), findsOneWidget);
+  });
+
+  group('marking a day', () {
+    testWidgets('changes its kind, and can be undone', (tester) async {
+      await openCalendar(tester);
+      await selectDay(tester, 22);
+      expect(find.text('Vrati na zadano'), findsNothing);
+
+      await tapChip(tester, 'Godišnji');
+      expect(find.text('Godišnji odmor'), findsOneWidget);
+      expect(isChosen(tester, 'Godišnji'), isTrue);
+      expect(await marked(tester), {dec(22): DayKind.vacation});
+
+      await tester.tap(find.text('Vrati na zadano'));
+      await tester.pumpAndSettle();
+      expect(isChosen(tester, 'Radni dan'), isTrue);
+      expect(find.text('Vrati na zadano'), findsNothing);
+      expect(await marked(tester), isEmpty);
+    });
+
+    testWidgets('choosing the kind the day has anyway removes the mark', (
+      tester,
+    ) async {
+      await openCalendar(tester);
+      await selectDay(tester, 25);
+      await tapChip(tester, 'Godišnji');
+      expect(await marked(tester), {dec(25): DayKind.vacation});
+
+      await tapChip(tester, 'Praznik');
+      expect(find.text('Božić'), findsOneWidget);
+      expect(await marked(tester), isEmpty);
+    });
+
+    testWidgets('a public holiday can be marked as a workday', (tester) async {
+      await openCalendar(tester);
+      await selectDay(tester, 25);
+
+      await tapChip(tester, 'Radni dan');
+      expect(isChosen(tester, 'Radni dan'), isTrue);
+      expect(find.text('Vrati na zadano'), findsOneWidget);
+      expect(await marked(tester), {dec(25): DayKind.workday});
+    });
+
+    testWidgets('updates the month balance', (tester) async {
+      await work(dec(7, 8), dec(7, 12));
+      await openCalendar(tester);
+      // 4h of today's 8h: the shortfall only counts once the day is over.
+      expect(find.text('Stanje: 0h\u00A000m'), findsOneWidget);
+
+      // On vacation nothing is expected, so all 4h are overtime.
+      await tapChip(tester, 'Godišnji');
+      expect(find.text('Stanje: +4h\u00A000m'), findsOneWidget);
+    });
   });
 }

@@ -90,12 +90,12 @@ Done in `lib/ui/calendar_screen.dart`; the month's balance is `BalanceCalculator
 *You'll learn:* `GridView`, building a calendar layout, keeping a selection in state, reusing widgets. Also: passing a clock so tests don't depend on today's date, and giving widget tests a phone-sized screen.
 
 ### 1.5 Mark a day
-- [ ] In the selected day's panel, choose: Radni dan · Praznik · Godišnji · Bolovanje · Slobodan dan
-- [ ] "Vrati na zadano" (back to default) removes the mark.
+- [x] In the selected day's panel, choose: Radni dan · Praznik · Godišnji · Bolovanje · Slobodan dan
+- [x] "Vrati na zadano" (back to default) removes the mark.
 
 > **Note: taking a day off "on overtime"** (koristim prekovremene) means you **leave the day as a workday**. Then the 8h comes off your balance, which is exactly what should happen. "Slobodan dan" means a day that expects no hours and costs nothing (e.g. paid leave).
 
-*You'll learn:* `SegmentedButton`/`ChoiceChip`, and how the screen updates by itself through the drift stream.
+*You'll learn:* `ChoiceChip`, and how the screen updates by itself through the drift stream. Also: widget tests run on fake time (`tester.runAsync` for real waits), and `ensureVisible` needs a `pump` before tapping.
 
 ### 1.6 Mark a vacation period
 - [ ] "Označi razdoblje": pick from–to dates (`showDateRangePicker`), then pick a kind.
@@ -188,3 +188,5 @@ Done in `lib/ui/calendar_screen.dart`; the month's balance is `BalanceCalculator
 | 2026-12-07 | A day you mark beats a public holiday, which beats the weekday | So you can still mark a holiday you worked as a workday. |
 | 2026-12-07 | Kalendar replaces Evidencija | One screen for sessions, day kinds, adding hours and past months. |
 | 2026-12-07 | Day off on overtime = leave it as a workday | The 8h then comes off the balance, as it should. |
+| 2026-12-07 | Choosing a day's default kind removes its mark | No marks that change nothing; "Vrati na zadano" only shows when it means something. |
+| 2026-12-07 | The kind chips replace the colour legend | Each chip has the day's colour dot, so a separate legend only repeated them. |

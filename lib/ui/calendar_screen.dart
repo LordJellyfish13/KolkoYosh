@@ -89,6 +89,20 @@ class _CalendarScreenState extends State<CalendarScreen> {
     ];
   }
 
+  /// Marks the selected day as [kind]. Choosing the kind the day has anyway
+  /// (a weekday as a workday, Christmas as a holiday) removes the mark
+  /// instead of storing one that changes nothing.
+  ///
+  /// No setState: the day kinds stream sees the change and updates the
+  /// screen.
+  Future<void> _mark(DayKind kind) {
+    final isDefault = kind == _calculator.rules.defaultKindOf(_selected);
+    return widget.repository.setDayKind(_selected, isDefault ? null : kind);
+  }
+
+  /// Takes the selected day back to its default kind.
+  Future<void> _unmark() => widget.repository.setDayKind(_selected, null);
+
   @override
   Widget build(BuildContext context) {
     final now = widget.clock();
@@ -140,11 +154,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 kindOf: (day) => rules.kindOf(day, _dayKinds),
                 onSelect: (day) => setState(() => _selected = day),
               ),
-              const _Legend(),
               const Divider(height: 32),
               _DayPanel(
                 day: _selected,
                 label: dayLabel(_selected, _dayKinds, rules: rules),
+                kind: rules.kindOf(_selected, _dayKinds),
+                isMarked: _dayKinds.containsKey(_selected),
+                onMark: _mark,
+                onUnmark: _unmark,
                 sessions: sessions?.where((s) => s.day == _selected).toList(),
                 now: now,
                 onTap: (session) =>
@@ -375,42 +392,56 @@ class _DayCell extends StatelessWidget {
   }
 }
 
-/// What the day colours mean.
-class _Legend extends StatelessWidget {
-  const _Legend();
+/// Chips for choosing what kind of day the selected day is. Each has the
+/// day's colour, so together they also explain the calendar's colours.
+class _DayKindPicker extends StatelessWidget {
+  const _DayKindPicker({required this.selected, required this.onSelected});
+
+  final DayKind selected;
+  final ValueChanged<DayKind> onSelected;
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.labelSmall;
-    return Padding(
-      padding: const .only(top: 8),
-      child: Wrap(
-        alignment: .center,
-        spacing: 12,
-        runSpacing: 4,
-        children: [
-          for (final (kind, label) in const [
-            (DayKind.dayOff, 'Slobodno'),
-            (DayKind.holiday, 'Praznik'),
-            (DayKind.vacation, 'Godišnji'),
-            (DayKind.sickLeave, 'Bolovanje'),
-          ])
-            Row(
-              mainAxisSize: .min,
-              children: [
-                Container(
-                  width: 12,
-                  height: 12,
-                  decoration: BoxDecoration(
-                    color: _kindColor(kind),
-                    borderRadius: .circular(3),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Text(label, style: style),
-              ],
-            ),
-        ],
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final kind in DayKind.values)
+          ChoiceChip(
+            avatar: _KindDot(kind),
+            label: Text(_kindName(kind)),
+            selected: kind == selected,
+            selectedColor: _kindColor(kind),
+            // Tapping the chip that is already selected changes nothing.
+            onSelected: (_) {
+              if (kind != selected) onSelected(kind);
+            },
+          ),
+      ],
+    );
+  }
+}
+
+/// A small circle in the colour of [kind], outlined so a light colour still
+/// shows.
+class _KindDot extends StatelessWidget {
+  const _KindDot(this.kind);
+
+  final DayKind kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Center(
+      child: SizedBox.square(
+        dimension: 14,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: _kindColor(kind) ?? scheme.surface,
+            shape: BoxShape.circle,
+            border: Border.all(color: scheme.outline),
+          ),
+        ),
       ),
     );
   }
@@ -421,6 +452,10 @@ class _DayPanel extends StatelessWidget {
   const _DayPanel({
     required this.day,
     required this.label,
+    required this.kind,
+    required this.isMarked,
+    required this.onMark,
+    required this.onUnmark,
     required this.sessions,
     required this.now,
     required this.onTap,
@@ -430,6 +465,12 @@ class _DayPanel extends StatelessWidget {
 
   /// What kind of day it is, like 'Božić' or 'Vikend'.
   final String label;
+  final DayKind kind;
+
+  /// Whether the user marked the day, rather than it having its default kind.
+  final bool isMarked;
+  final ValueChanged<DayKind> onMark;
+  final VoidCallback onUnmark;
 
   /// The day's sessions, oldest first; null while loading.
   final List<WorkSession>? sessions;
@@ -468,12 +509,27 @@ class _DayPanel extends StatelessWidget {
         ),
         Padding(
           padding: const .symmetric(horizontal: 16),
-          child: Text(
-            label,
-            style: text.bodyMedium?.copyWith(color: scheme.primary),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: text.bodyMedium?.copyWith(color: scheme.primary),
+                ),
+              ),
+              if (isMarked)
+                TextButton(
+                  onPressed: onUnmark,
+                  style: TextButton.styleFrom(visualDensity: .compact),
+                  child: const Text('Vrati na zadano'),
+                ),
+            ],
           ),
         ),
-        const SizedBox(height: 8),
+        Padding(
+          padding: const .fromLTRB(16, 8, 16, 8),
+          child: _DayKindPicker(selected: kind, onSelected: onMark),
+        ),
         if (sessions == null)
           const SizedBox.shrink()
         else if (sessions.isEmpty)
@@ -506,6 +562,15 @@ Color? _kindColor(DayKind kind) => switch (kind) {
   DayKind.holiday => Colors.red.shade100,
   DayKind.vacation => Colors.green.shade100,
   DayKind.sickLeave => Colors.orange.shade100,
+};
+
+/// The name on each kind's chip.
+String _kindName(DayKind kind) => switch (kind) {
+  DayKind.workday => 'Radni dan',
+  DayKind.dayOff => 'Slobodan dan',
+  DayKind.holiday => 'Praznik',
+  DayKind.vacation => 'Godišnji',
+  DayKind.sickLeave => 'Bolovanje',
 };
 
 /// [s] with its first letter capitalized: the language writes month and day

@@ -44,12 +44,15 @@ class WorkRules {
   /// A day the user marked wins, so a holiday they worked can be marked as a
   /// workday; then public holidays; then the weekday decides.
   DayKind kindOf(DateTime day, Map<DateTime, DayKind> overrides) =>
-      overrides[dateOnly(day)] ??
-      (holidayOn(day) != null
-          ? DayKind.holiday
-          : workdays.contains(day.weekday)
-          ? DayKind.workday
-          : DayKind.dayOff);
+      overrides[dateOnly(day)] ?? defaultKindOf(day);
+
+  /// The kind [day] has unless the user marks it: a public holiday, or else
+  /// a workday or day off by its weekday.
+  DayKind defaultKindOf(DateTime day) => holidayOn(day) != null
+      ? DayKind.holiday
+      : workdays.contains(day.weekday)
+      ? DayKind.workday
+      : DayKind.dayOff;
 
   /// The time [day] expects: [dailyTarget] on a workday, otherwise nothing.
   Duration expectedOn(DateTime day, Map<DateTime, DayKind> overrides) =>

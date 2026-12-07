@@ -37,6 +37,12 @@ void main() {
       expect(rules.expectedOn(thursday, overrides), Duration.zero);
     });
 
+    test('defaultKindOf ignores what the user marked', () {
+      expect(rules.defaultKindOf(christmas), DayKind.holiday);
+      expect(rules.defaultKindOf(thursday), DayKind.workday);
+      expect(rules.defaultKindOf(DateTime(2026, 12, 27)), DayKind.dayOff);
+    });
+
     test('holidays can be switched off', () {
       const everyWeekday = WorkRules(holidayOn: noHolidays);
       expect(everyWeekday.kindOf(christmas, {}), DayKind.workday);
